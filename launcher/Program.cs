@@ -608,7 +608,7 @@ namespace SalaryTrackerLauncher
                 }
 
                 double defaultSum = defB + defL + defD + defT;
-                string todayKey = DateTime.Now.ToString("yyyy-MM-dd");
+                string todayKey = DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd");
                 _todayHasPunch = false;
                 _todayOnlyPM = false;
                 _todayCost = defaultSum;
@@ -649,7 +649,7 @@ namespace SalaryTrackerLauncher
             double activeStart = _todayOnlyPM ? (_workStartSec + spanSec / 2.0) : _workStartSec;
             double activeSpan = _todayOnlyPM ? (spanSec / 2.0) : spanSec;
 
-            DateTime now = DateTime.Now;
+            DateTime now = DateTime.UtcNow.AddHours(8);
             double nowSec = now.Hour * 3600 + now.Minute * 60 + now.Second + now.Millisecond / 1000.0;
 
             double earned = 0;

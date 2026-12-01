@@ -1,5 +1,6 @@
 (function () {
   const {
+    getBeijingNow,
     formatDateKey,
     parseDateKey,
     getLunarInfo,
@@ -37,7 +38,7 @@
     viewMode: 'cycle',
     cycleAnchor: { year: 2026, month: 11 },
     monthViewAnchor: { year: 2026, month: 11 },
-    selectedDateKey: formatDateKey(new Date()),
+    selectedDateKey: formatDateKey(getBeijingNow()),
     extraSign: 1,
 
     // 老板键脱敏模式 & 实时跳钱演示模式
@@ -280,7 +281,7 @@
   }
 
   function getNowHHMM() {
-    const now = new Date();
+    const now = getBeijingNow();
     return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   }
 
@@ -467,7 +468,7 @@
     if (endSec <= startSec) endSec = startSec + 8 * 3600;
 
     const spanSec = endSec - startSec;
-    const todayKey = formatDateKey(new Date());
+    const todayKey = formatDateKey(getBeijingNow());
     const todayRec = getDayRecord(todayKey);
     const defaultDailyCost = s.defaultBreakfast + s.defaultLunch + s.defaultDinner + s.defaultTransport;
     const todayCost = (todayRec.am || todayRec.pm) ? calcDayMetrics(todayRec).totalExpense : defaultDailyCost;
@@ -485,7 +486,7 @@
     const ratePerSec = activeSpanSec > 0 ? targetWage / activeSpanSec : 0;
     const ratePerMin = ratePerSec * 60;
 
-    const now = new Date();
+    const now = getBeijingNow();
     const nowSec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000;
 
     let earnedNow = 0;
@@ -579,7 +580,7 @@
     els.privacyIcon.textContent = state.privacyMode ? '🙈' : '👁';
     els.privacyBtnText.textContent = state.privacyMode ? '显示金额' : '隐藏金额';
 
-    const today = new Date();
+    const today = getBeijingNow();
     const todayZero = new Date(today.getFullYear(), today.getMonth(), today.getDate());
     const currentAnchor = getCycleAnchorForDate(today, s.cycleStartDay);
     const activeCycle = getCycleRange(state.cycleAnchor, s.cycleStartDay);
@@ -744,7 +745,7 @@
 
   function renderEditor(activeCycle, skipInputs = false) {
     const selDate = parseDateKey(state.selectedDateKey);
-    const todayKey = formatDateKey(new Date());
+    const todayKey = formatDateKey(getBeijingNow());
     const isToday = state.selectedDateKey === todayKey;
     const lunar = getLunarInfo(selDate);
     const weekday = WEEKDAY_NAMES[getMondayIndex(selDate)];
@@ -961,7 +962,7 @@
   }
 
   function jumpToToday() {
-    const now = new Date();
+    const now = getBeijingNow();
     const todayKey = formatDateKey(now);
     state.cycleAnchor = getCycleAnchorForDate(now, state.settings.cycleStartDay);
     state.monthViewAnchor = { year: now.getFullYear(), month: now.getMonth() };
@@ -1109,7 +1110,7 @@
       records: state.records
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
-    triggerDownload(blob, `考勤算薪备份_${formatDateKey(new Date())}.json`);
+    triggerDownload(blob, `考勤算薪备份_${formatDateKey(getBeijingNow())}.json`);
   }
 
   function triggerDownload(blob, filename) {
@@ -1535,7 +1536,7 @@
       console.error('Failed to load initial state:', err);
     }
 
-    const now = new Date();
+    const now = getBeijingNow();
     state.selectedDateKey = formatDateKey(now);
     state.cycleAnchor = getCycleAnchorForDate(now, state.settings.cycleStartDay);
     state.monthViewAnchor = { year: now.getFullYear(), month: now.getMonth() };

@@ -142,6 +142,19 @@
 
   const lunarCache = new Map();
 
+  function getBeijingNow() {
+    const bj = new Date(Date.now() + 8 * 3600 * 1000);
+    return new Date(
+      bj.getUTCFullYear(),
+      bj.getUTCMonth(),
+      bj.getUTCDate(),
+      bj.getUTCHours(),
+      bj.getUTCMinutes(),
+      bj.getUTCSeconds(),
+      bj.getUTCMilliseconds()
+    );
+  }
+
   function formatDateKey(date) {
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
@@ -288,7 +301,7 @@
 
     const rangeStartKey = formatDateKey(rangeStart);
     const rangeEndKey = formatDateKey(rangeEnd);
-    const todayKey = formatDateKey(new Date());
+    const todayKey = formatDateKey(getBeijingNow());
 
     const cells = [];
     const cursor = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate());
@@ -320,6 +333,7 @@
   global.CalendarEngine = {
     WEEKDAY_NAMES,
     WEEKDAY_SHORT,
+    getBeijingNow,
     formatDateKey,
     parseDateKey,
     getMondayIndex,
