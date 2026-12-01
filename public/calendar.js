@@ -142,17 +142,31 @@
 
   const lunarCache = new Map();
 
-  function getBeijingNow() {
-    const bj = new Date(Date.now() + 8 * 3600 * 1000);
+  let activeTimezoneMode = 'UTC+8';
+
+  function setTimezoneMode(mode) {
+    activeTimezoneMode = mode || 'UTC+8';
+  }
+
+  function getNowInTimezone(mode = activeTimezoneMode) {
+    const m = String(mode || 'UTC+8').toUpperCase();
+    if (m === 'LOCAL') return new Date();
+    const match = /^UTC([+-]\d{1,2}(?:\.\d)?)$/.exec(m);
+    const offsetHours = match ? parseFloat(match[1]) : 8;
+    const shifted = new Date(Date.now() + offsetHours * 3600 * 1000);
     return new Date(
-      bj.getUTCFullYear(),
-      bj.getUTCMonth(),
-      bj.getUTCDate(),
-      bj.getUTCHours(),
-      bj.getUTCMinutes(),
-      bj.getUTCSeconds(),
-      bj.getUTCMilliseconds()
+      shifted.getUTCFullYear(),
+      shifted.getUTCMonth(),
+      shifted.getUTCDate(),
+      shifted.getUTCHours(),
+      shifted.getUTCMinutes(),
+      shifted.getUTCSeconds(),
+      shifted.getUTCMilliseconds()
     );
+  }
+
+  function getBeijingNow() {
+    return getNowInTimezone(activeTimezoneMode);
   }
 
   function formatDateKey(date) {
@@ -333,6 +347,8 @@
   global.CalendarEngine = {
     WEEKDAY_NAMES,
     WEEKDAY_SHORT,
+    setTimezoneMode,
+    getNowInTimezone,
     getBeijingNow,
     formatDateKey,
     parseDateKey,

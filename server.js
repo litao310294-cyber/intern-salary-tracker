@@ -21,6 +21,7 @@ const DEFAULT_STATE = {
     autoHalfWage: true,
     workStartTime: '09:00',
     workEndTime: '18:00',
+    timezoneMode: 'UTC+8',
     defaultBreakfast: 10,
     defaultLunch: 20,
     defaultDinner: 15,
@@ -192,6 +193,13 @@ function applyDayMutation(body) {
   return true;
 }
 
+function sanitizeTimezoneMode(val, fallback = 'UTC+8') {
+  const s = String(val || '').trim().toUpperCase();
+  if (s === 'LOCAL') return 'LOCAL';
+  if (/^UTC[+-]\d{1,2}(\.\d)?$/.test(s)) return s;
+  return fallback;
+}
+
 function mergeSettings(body) {
   const prev = appState.settings;
   const fullDayWage = Math.max(0, sanitizeNumber(body.fullDayWage ?? prev.fullDayWage, prev.fullDayWage));
@@ -207,6 +215,7 @@ function mergeSettings(body) {
     autoHalfWage,
     workStartTime: sanitizeTimeHHMM(body.workStartTime, prev.workStartTime || '09:00'),
     workEndTime: sanitizeTimeHHMM(body.workEndTime, prev.workEndTime || '18:00'),
+    timezoneMode: sanitizeTimezoneMode(body.timezoneMode, prev.timezoneMode || 'UTC+8'),
     defaultBreakfast: Math.max(0, sanitizeNumber(body.defaultBreakfast ?? prev.defaultBreakfast, prev.defaultBreakfast)),
     defaultLunch: Math.max(0, sanitizeNumber(body.defaultLunch ?? prev.defaultLunch, prev.defaultLunch)),
     defaultDinner: Math.max(0, sanitizeNumber(body.defaultDinner ?? prev.defaultDinner, prev.defaultDinner)),

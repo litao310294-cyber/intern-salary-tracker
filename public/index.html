@@ -387,6 +387,20 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <label for="qwTimezone">🌐 计时参考时区（解决系统代理时区偏移）</label>
+          <select id="qwTimezone">
+            <option value="UTC+8">北京时间 / 中国标准时间（UTC+8，推荐）</option>
+            <option value="LOCAL">跟随电脑本地系统时区</option>
+            <option value="UTC+9">东京 / 首尔时间（UTC+9）</option>
+            <option value="UTC+10">悉尼 / 墨尔本时间（UTC+10）</option>
+            <option value="UTC+0">伦敦 / 格林威治时间（UTC+0）</option>
+            <option value="UTC+1">柏林 / 巴黎时间（UTC+1）</option>
+            <option value="UTC-5">美国东部时间（UTC-5）</option>
+            <option value="UTC-8">美国西部时间（UTC-8）</option>
+          </select>
+        </div>
+
         <div class="modal-footer">
           <button type="button" class="btn btn-ghost" data-close="quickWageModal">取消</button>
           <button type="submit" class="btn btn-primary">立即生效</button>
@@ -569,6 +583,20 @@
             <label for="setWorkEnd">每日下班时间</label>
             <input type="time" id="setWorkEnd" required />
           </div>
+        </div>
+
+        <div class="form-group">
+          <label for="setTimezone">🌐 计时与日历时区</label>
+          <select id="setTimezone">
+            <option value="UTC+8">北京时间 / 中国标准时间（UTC+8，推荐国内与代理用户）</option>
+            <option value="LOCAL">跟随电脑本地系统时区</option>
+            <option value="UTC+9">东京 / 首尔时间（UTC+9）</option>
+            <option value="UTC+10">悉尼 / 墨尔本时间（UTC+10）</option>
+            <option value="UTC+0">伦敦 / 格林威治时间（UTC+0）</option>
+            <option value="UTC+1">柏林 / 巴黎时间（UTC+1）</option>
+            <option value="UTC-5">美国东部时间（UTC-5）</option>
+            <option value="UTC-8">美国西部时间（UTC-8）</option>
+          </select>
         </div>
 
         <div class="settings-two-col">

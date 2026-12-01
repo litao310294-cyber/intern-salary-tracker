@@ -58,6 +58,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "launcher\create-shortcut.ps
     "autoHalfWage": true,
     "workStartTime": "09:00",
     "workEndTime": "18:00",
+    "timezoneMode": "UTC+8",
     "defaultBreakfast": 10,
     "defaultLunch": 20,
     "defaultDinner": 15,
@@ -81,6 +82,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "launcher\create-shortcut.ps
 | `autoHalfWage` | `boolean` | `true` | 修改日薪时是否自动按一半折算半天工资 |
 | `workStartTime` | `string` | `"09:00"` | 上班时间（`HH:mm` 24小时制，用于桌面悬浮条按秒实时跳钱起点） |
 | `workEndTime` | `string` | `"18:00"` | 下班时间（`HH:mm` 24小时制，用于桌面悬浮条按秒实时跳钱终点） |
+| `timezoneMode` | `string` | `"UTC+8"` | 计时与日历时区（默认 `"UTC+8"` 北京时间，防止代理用户系统时区偏移；可选 `"LOCAL"` 跟随系统，或 `"UTC+9"`/`"UTC-5"`/`"UTC-8"`/`"UTC+0"` 等） |
 | `defaultBreakfast` | `number` | `10` | 打卡日自动带出的固定早餐花销（元，不吃可设 `0`） |
 | `defaultLunch` | `number` | `20` | 打卡日自动带出的固定午餐花销（元，不吃可设 `0`） |
 | `defaultDinner` | `number` | `15` | 打卡日自动带出的固定晚餐花销（元，不吃可设 `0`） |

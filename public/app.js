@@ -1,5 +1,6 @@
 (function () {
   const {
+    setTimezoneMode,
     getBeijingNow,
     formatDateKey,
     parseDateKey,
@@ -23,6 +24,7 @@
       autoHalfWage: true,
       workStartTime: '09:00',
       workEndTime: '18:00',
+      timezoneMode: 'UTC+8',
       defaultBreakfast: 10,
       defaultLunch: 20,
       defaultDinner: 15,
@@ -148,6 +150,7 @@
     qwHalfWage: document.getElementById('qwHalfWage'),
     qwWorkStart: document.getElementById('qwWorkStart'),
     qwWorkEnd: document.getElementById('qwWorkEnd'),
+    qwTimezone: document.getElementById('qwTimezone'),
     presetWageGroup: document.getElementById('presetWageGroup'),
 
     // 目标弹窗
@@ -190,6 +193,7 @@
     setFullWage: document.getElementById('setFullWage'),
     setWorkStart: document.getElementById('setWorkStart'),
     setWorkEnd: document.getElementById('setWorkEnd'),
+    setTimezone: document.getElementById('setTimezone'),
     setDefaultBreakfast: document.getElementById('setDefaultBreakfast'),
     setDefaultLunch: document.getElementById('setDefaultLunch'),
     setDefaultDinner: document.getElementById('setDefaultDinner'),
@@ -888,6 +892,7 @@
     if (res.ok) {
       const data = await res.json();
       state.settings = data.settings;
+      setTimezoneMode(state.settings.timezoneMode || 'UTC+8');
       saveLocalMirror();
       state.cycleAnchor = getCycleAnchorForDate(parseDateKey(state.selectedDateKey), state.settings.cycleStartDay);
       renderAll(false);
@@ -984,6 +989,7 @@
     els.qwCustomHalfWrap.classList.toggle('hidden', Boolean(s.autoHalfWage));
     els.qwWorkStart.value = s.workStartTime || '09:00';
     els.qwWorkEnd.value = s.workEndTime || '18:00';
+    els.qwTimezone.value = s.timezoneMode || 'UTC+8';
     els.quickWageModal.classList.remove('hidden');
   }
 
@@ -1171,7 +1177,8 @@
         autoHalfWage: autoHalf,
         halfDayWage: autoHalf ? full / 2 : (Number(els.qwHalfWage.value) || 0),
         workStartTime: els.qwWorkStart.value || '09:00',
-        workEndTime: els.qwWorkEnd.value || '18:00'
+        workEndTime: els.qwWorkEnd.value || '18:00',
+        timezoneMode: els.qwTimezone.value || 'UTC+8'
       });
       els.quickWageModal.classList.add('hidden');
     });
@@ -1400,6 +1407,7 @@
       els.setHalfWage.value = s.halfDayWage;
       els.setWorkStart.value = s.workStartTime || '09:00';
       els.setWorkEnd.value = s.workEndTime || '18:00';
+      els.setTimezone.value = s.timezoneMode || 'UTC+8';
       els.setDefaultBreakfast.value = s.defaultBreakfast;
       els.setDefaultLunch.value = s.defaultLunch;
       els.setDefaultDinner.value = s.defaultDinner;
@@ -1427,6 +1435,7 @@
         autoHalfWage: Math.abs(half - full / 2) < 0.01,
         workStartTime: els.setWorkStart.value || '09:00',
         workEndTime: els.setWorkEnd.value || '18:00',
+        timezoneMode: els.setTimezone.value || 'UTC+8',
         defaultBreakfast: Number(els.setDefaultBreakfast.value) || 0,
         defaultLunch: Number(els.setDefaultLunch.value) || 0,
         defaultDinner: Number(els.setDefaultDinner.value) || 0,
@@ -1536,6 +1545,7 @@
       console.error('Failed to load initial state:', err);
     }
 
+    setTimezoneMode(state.settings.timezoneMode || 'UTC+8');
     const now = getBeijingNow();
     state.selectedDateKey = formatDateKey(now);
     state.cycleAnchor = getCycleAnchorForDate(now, state.settings.cycleStartDay);

@@ -1084,7 +1084,8 @@ input, button {
 .form-group label { font-size: 12.5px; font-weight: 700; }
 .form-group input[type="number"],
 .form-group input[type="text"],
-.form-group input[type="time"] {
+.form-group input[type="time"],
+.form-group select {
   height: 34px;
   border: 1px solid var(--border-strong);
   border-radius: 8px;
@@ -1092,6 +1093,8 @@ input, button {
   font-size: 13.5px;
   font-weight: 600;
   width: 100%;
+  background: #fff;
+  color: var(--text-main);
 }
 .form-group small { font-size: 11px; color: var(--text-muted); }
 

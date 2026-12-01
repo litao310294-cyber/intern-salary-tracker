@@ -233,6 +233,7 @@ namespace SalaryTrackerLauncher
         private double _halfDayWage = 100.0;
         private int _workStartSec = 9 * 3600;
         private int _workEndSec = 18 * 3600;
+        private string _timezoneMode = "UTC+8";
         private double _todayCost = 51.0;
         private bool _todayOnlyPM = false;
         private bool _todayHasPunch = false;
@@ -577,6 +578,16 @@ namespace SalaryTrackerLauncher
             return fallback;
         }
 
+        private DateTime GetCurrentTime()
+        {
+            string m = (_timezoneMode ?? "UTC+8").Trim().ToUpperInvariant();
+            if (m == "LOCAL") return DateTime.Now;
+            Match match = Regex.Match(m, @"^UTC([+-]\d{1,2}(?:\.\d)?)$");
+            double offset = 8.0;
+            if (match.Success) double.TryParse(match.Groups[1].Value, out offset);
+            return DateTime.UtcNow.AddHours(offset);
+        }
+
         private void ReloadRecordsIfChanged(bool force)
         {
             try
@@ -600,6 +611,9 @@ namespace SalaryTrackerLauncher
                     _workStartSec = ParseTimeSec(s.ContainsKey("workStartTime") ? Convert.ToString(s["workStartTime"]) : "09:00", 9 * 3600);
                     _workEndSec = ParseTimeSec(s.ContainsKey("workEndTime") ? Convert.ToString(s["workEndTime"]) : "18:00", 18 * 3600);
                     if (_workEndSec <= _workStartSec) _workEndSec = _workStartSec + 8 * 3600;
+                    _timezoneMode = s.ContainsKey("timezoneMode") && !string.IsNullOrWhiteSpace(Convert.ToString(s["timezoneMode"]))
+                        ? Convert.ToString(s["timezoneMode"]).Trim()
+                        : "UTC+8";
 
                     defB = ToDouble(s.ContainsKey("defaultBreakfast") ? s["defaultBreakfast"] : null, 10);
                     defL = ToDouble(s.ContainsKey("defaultLunch") ? s["defaultLunch"] : null, 20);
@@ -608,7 +622,7 @@ namespace SalaryTrackerLauncher
                 }
 
                 double defaultSum = defB + defL + defD + defT;
-                string todayKey = DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd");
+                string todayKey = GetCurrentTime().ToString("yyyy-MM-dd");
                 _todayHasPunch = false;
                 _todayOnlyPM = false;
                 _todayCost = defaultSum;
@@ -649,7 +663,7 @@ namespace SalaryTrackerLauncher
             double activeStart = _todayOnlyPM ? (_workStartSec + spanSec / 2.0) : _workStartSec;
             double activeSpan = _todayOnlyPM ? (spanSec / 2.0) : spanSec;
 
-            DateTime now = DateTime.UtcNow.AddHours(8);
+            DateTime now = GetCurrentTime();
             double nowSec = now.Hour * 3600 + now.Minute * 60 + now.Second + now.Millisecond / 1000.0;
 
             double earned = 0;
