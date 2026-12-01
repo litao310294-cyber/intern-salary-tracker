@@ -1,0 +1,22 @@
+{
+  "name": "intern-salary-tracker",
+  "version": "1.0.0",
+  "description": "考勤算薪助手 — 专为实习生与日薪/兼职党打造的本地桌面考勤日历与按秒跳钱悬浮挂件（零第三方依赖 · 100%本地存储）",
+  "main": "server.js",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "node server.js --daemon",
+    "build": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1",
+    "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/create-shortcut.ps1"
+  },
+  "keywords": [
+    "internship",
+    "salary-tracker",
+    "attendance",
+    "desktop-widget",
+    "chinese-calendar"
+  ]
+}

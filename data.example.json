@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "halfDayWage": 100,
+    "fullDayWage": 200,
+    "autoHalfWage": true,
+    "workStartTime": "09:00",
+    "workEndTime": "18:00",
+    "defaultBreakfast": 10,
+    "defaultLunch": 20,
+    "defaultDinner": 15,
+    "defaultTransport": 6,
+    "cycleStartDay": 25,
+    "payday": 5,
+    "goalEnabled": true,
+    "goalTitle": "换新电脑基金",
+    "goalTarget": 5000,
+    "onboardingCompleted": false
+  },
+  "records": {}
+}

@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>考勤算薪助手 · 实习与日薪实时管家</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部导航栏：品牌 + 醒目实习日薪快捷接口 + 悬浮条/老板键/工具 -->
+    <header class="topbar">
+      <div class="brand-area">
+        <div class="brand">
+          <div class="brand-icon">¥</div>
+          <div>
+            <div class="brand-title-row">
+              <h1 class="brand-title">考勤算薪助手</h1>
+              <button type="button" class="wage-quick-pill" id="btnQuickWage" title="点击快速修改每日实习工资与上下班时间">
+                <span>💼 实习日薪：</span>
+                <strong id="topDailyWageText">¥200/天</strong>
+                <span class="pill-sep">|</span>
+                <span id="topWorkHoursText">09:00-18:00</span>
+                <span class="edit-pen">✎ 设置日薪</span>
+              </button>
+            </div>
+            <p class="brand-subtitle" id="ruleSummaryText">计薪周期：每月25日 — 次月24日 · 每月5日发工资 · 打卡默认：早¥10 午¥20 晚¥15 交通¥6</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="btn btn-float-capsule" id="btnLaunchWidget" title="缩成类似输入法的桌面置顶无边框小胶囊，实时看每秒涨钱">
+          <span>📌</span> 桌面悬浮小条
+        </button>
+        <button class="btn btn-ghost" id="btnPrivacyToggle" title="老板键：一键隐藏/恢复所有敏感金额（快捷键 Alt + H）">
+          <span id="privacyIcon">👁</span> <span id="privacyBtnText">隐藏金额</span>
+        </button>
+        <button class="btn btn-primary-soft" id="btnShowLedger" title="查看当期每日明细并导出 Excel 表格">
+          <span>📋</span> 明细/导出
+        </button>
+        <button class="btn btn-ghost" id="btnOpenDataDir" title="打开本地数据存储文件夹">
+          <span>📂</span> 数据目录
+        </button>
+        <button class="btn btn-ghost" id="btnOpenSettings" title="修改全部规则或预览新手向导">
+          <span>⚙️</span> 设置
+        </button>
+      </div>
+    </header>
+
+    <!-- 实时按秒跳钱状态栏 + 饭钱回本提示 + 攒钱小目标进度条 -->
+    <section class="live-ticker-bar" id="liveTickerBar">
+      <div class="ticker-left">
+        <span class="live-status-badge" id="liveStatusBadge">⚡ 搬砖跳钱中</span>
+        <div class="live-money-box">
+          <span class="live-label">今日实时进度：</span>
+          <strong class="live-counter" id="liveEarnedCounter">¥0.000</strong>
+          <span class="live-rate-hint" id="liveRateHint">（+¥0.37/分钟）</span>
+        </div>
+        <div class="breakeven-pill" id="breakevenPill">
+          🍜 正在赚今日餐交回本线...
+        </div>
+        <button type="button" class="btn-demo-ticker" id="btnToggleDemo" title="下班时间也能一键预览每秒跳钱与回本动画（适合拍视频演示）">
+          ▶ 演示跳钱
+        </button>
+      </div>
+
+      <div class="goal-box" id="goalBox">
+        <div class="goal-top">
+          <span class="goal-title" id="goalTitleText">🎯 攒钱小目标</span>
+          <div class="goal-nums">
+            <strong id="goalSavedAmount">¥0</strong>
+            <span>/</span>
+            <span id="goalTargetAmount">¥5000</span>
+            <em id="goalPercentText">0%</em>
+            <button type="button" class="goal-edit-btn" id="btnEditGoal" title="修改攒钱目标名称与金额">✎</button>
+          </div>
+        </div>
+        <div class="goal-progress-track">
+          <div class="goal-progress-fill" id="goalProgressFill" style="width: 0%"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 周期切换栏 + 四大核心看板 -->
+    <section class="dashboard-section">
+      <div class="cycle-toolbar">
+        <div class="cycle-nav">
+          <button class="icon-btn" id="btnPrevPeriod" title="上一周期">◀</button>
+          <div class="cycle-title-wrap">
+            <span class="cycle-label" id="cycleRangeTitle">2026年11月25日 — 2026年12月24日</span>
+            <span class="cycle-tag" id="cycleCurrentBadge">当前计薪期</span>
+          </div>
+          <button class="icon-btn" id="btnNextPeriod" title="下一周期">▶</button>
+          <button class="btn btn-sm btn-outline" id="btnJumpToday">📍 回到今天</button>
+        </div>
+
+        <div class="view-switcher">
+          <span class="switcher-hint">日历视图：</span>
+          <div class="segmented-control">
+            <button class="seg-btn active" data-view="cycle" id="viewBtnCycle">计薪周期整表</button>
+            <button class="seg-btn" data-view="month" id="viewBtnMonth">自然月历</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">当期累计出勤</span>
+            <span class="kpi-badge badge-blue" id="kpiPunchedDaysCount">0 个出勤日</span>
+          </div>
+          <div class="kpi-value"><span id="kpiTotalDays">0</span> <small>天</small></div>
+          <div class="kpi-sub" id="kpiDaysBreakdown">全天 0 天 · 单半天 0 次</div>
+        </div>
+
+        <div class="kpi-card kpi-card-payday">
+          <div class="kpi-header">
+            <span class="kpi-title" id="kpiPaydayTitle">💰 5号会发工资（应发）</span>
+            <span class="kpi-badge badge-payday" id="kpiPaydayDateBadge">12月5日发薪</span>
+          </div>
+          <div class="kpi-value" id="kpiGrossSalary">¥0</div>
+          <div class="kpi-sub" id="kpiGrossBreakdown">考勤 ¥0 · 补贴/扣款 ¥0</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">🍱 当期三餐与交通总花销</span>
+            <span class="kpi-badge badge-amber" id="kpiDailyDefaultBadge">默认 ¥51/上班日</span>
+          </div>
+          <div class="kpi-value text-rose" id="kpiTotalExpense">¥0</div>
+          <div class="kpi-sub" id="kpiExpenseBreakdown">早 ¥0 · 午 ¥0 · 晚 ¥0 · 交通 ¥0</div>
+        </div>
+
+        <div class="kpi-card kpi-card-highlight">
+          <div class="kpi-header">
+            <span class="kpi-title">🏦 扣花销后净剩（实际结余）</span>
+            <span class="kpi-badge badge-light">发薪 - 花销</span>
+          </div>
+          <div class="kpi-value" id="kpiNetIncome">¥0</div>
+          <div class="kpi-sub" id="kpiNetBreakdown">= 应发 ¥0 − 当期花销 ¥0</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主体双栏工作区 -->
+    <main class="workspace">
+      <section class="calendar-panel">
+        <div class="calendar-panel-header">
+          <div class="calendar-legend">
+            <span class="legend-item"><i class="dot dot-full"></i>全天打卡</span>
+            <span class="legend-item"><i class="dot dot-half"></i>半天打卡</span>
+            <span class="legend-item"><i class="badge-mini payday">发薪</i>每月发薪日</span>
+            <span class="legend-item"><i class="badge-mini rest">休</i>法定假</span>
+            <span class="legend-item"><i class="badge-mini work">班</i>调休</span>
+          </div>
+          <span class="calendar-tip">💡 点任意日期即可打卡或单独修订某天餐费与考勤</span>
+        </div>
+
+        <div class="weekday-header">
+          <div>星期一</div>
+          <div>星期二</div>
+          <div>星期三</div>
+          <div>星期四</div>
+          <div>星期五</div>
+          <div class="weekend">星期六</div>
+          <div class="weekend">星期日</div>
+        </div>
+
+        <div class="calendar-grid" id="calendarGrid"></div>
+      </section>
+
+      <aside class="editor-panel" id="editorPanel">
+        <div class="editor-mode-banner" id="editorBanner">
+          <div class="editor-mode-left">
+            <span class="mode-pill mode-today" id="editorModePill">📍 今日打卡与餐交</span>
+            <h2 class="selected-date-title" id="selectedDateTitle">12月1日 星期二</h2>
+            <p class="selected-date-lunar" id="selectedDateLunar">2026年 · 农历十月廿三 · 属于当前周期</p>
+          </div>
+          <button class="btn btn-xs btn-return-today hidden" id="btnEditorBackToday">↩ 回到今天</button>
+        </div>
+
+        <div class="panel-block">
+          <div class="block-title-row">
+            <span class="block-title">🕒 出勤打卡（每半天一次）</span>
+            <span class="day-wage-preview" id="dayWagePreview">当日考勤：¥0</span>
+          </div>
+
+          <div class="punch-buttons-grid">
+            <button type="button" class="punch-btn" id="btnPunchAM">
+              <div class="punch-btn-top">
+                <span class="punch-icon">☀️</span>
+                <span class="punch-price" id="amWageTag">+¥100</span>
+              </div>
+              <div class="punch-label">上午半天</div>
+              <div class="punch-status" id="amStatusText">点击打上午卡</div>
+            </button>
+
+            <button type="button" class="punch-btn" id="btnPunchPM">
+              <div class="punch-btn-top">
+                <span class="punch-icon">🌙</span>
+                <span class="punch-price" id="pmWageTag">+¥100</span>
+              </div>
+              <div class="punch-label">下午半天</div>
+              <div class="punch-status" id="pmStatusText">点击打下午卡</div>
+            </button>
+          </div>
+
+          <div class="punch-quick-row">
+            <button type="button" class="btn btn-sm btn-primary-soft" id="btnPunchFullDay">⚡ 一键打全天 (<span id="fullWageBtnText">¥200</span>)</button>
+            <button type="button" class="btn btn-sm btn-ghost-muted" id="btnClearPunchOnly">↺ 撤销打卡</button>
+          </div>
+        </div>
+
+        <div class="panel-block expense-block">
+          <div class="block-title-row">
+            <span class="block-title">🍱 当日三餐与交通（打卡自动填固定值）</span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <button type="button" class="btn-reset-defaults" id="btnApplyDefaultMeals" title="将当天三餐与交通一键恢复为固定默认值">恢复默认</button>
+              <span class="day-expense-preview" id="dayMealTransportPreview">花销：¥0</span>
+            </div>
+          </div>
+
+          <div class="expense-row">
+            <div class="expense-head">
+              <label class="expense-label" for="inputBreakfast">
+                🥟 早餐 <small class="auto-tag" id="hintBreakfast">默认¥10</small>
+              </label>
+              <div class="currency-input currency-sm">
+                <span>¥</span>
+                <input type="number" step="0.5" min="0" placeholder="0" id="inputBreakfast" />
+              </div>
+            </div>
+            <div class="quick-chips" data-target="breakfast">
+              <button type="button" class="chip" data-val="0">0</button>
+              <button type="button" class="chip" data-val="3">3</button>
+              <button type="button" class="chip" data-val="5">5</button>
+              <button type="button" class="chip" data-val="8">8</button>
+              <button type="button" class="chip" data-val="10">10</button>
+              <button type="button" class="chip" data-val="12">12</button>
+            </div>
+          </div>
+
+          <div class="expense-row">
+            <div class="expense-head">
+              <label class="expense-label" for="inputLunch">
+                🍜 午餐 <small class="auto-tag" id="hintLunch">默认¥20</small>
+              </label>
+              <div class="currency-input currency-sm">
+                <span>¥</span>
+                <input type="number" step="0.5" min="0" placeholder="0" id="inputLunch" />
+              </div>
+            </div>
+            <div class="quick-chips" data-target="lunch">
+              <button type="button" class="chip" data-val="0">0</button>
+              <button type="button" class="chip" data-val="12">12</button>
+              <button type="button" class="chip" data-val="14">14</button>
+              <button type="button" class="chip" data-val="16">16</button>
+              <button type="button" class="chip" data-val="18">18</button>
+              <button type="button" class="chip" data-val="20">20</button>
+              <button type="button" class="chip" data-val="22">22</button>
+              <button type="button" class="chip" data-val="25">25</button>
+            </div>
+          </div>
+
+          <div class="expense-row">
+            <div class="expense-head">
+              <label class="expense-label" for="inputDinner">
+                🍲 晚餐 <small class="auto-tag" id="hintDinner">默认¥15</small>
+              </label>
+              <div class="currency-input currency-sm">
+                <span>¥</span>
+                <input type="number" step="0.5" min="0" placeholder="0" id="inputDinner" />
+              </div>
+            </div>
+            <div class="quick-chips" data-target="dinner">
+              <button type="button" class="chip" data-val="0">0</button>
+              <button type="button" class="chip" data-val="12">12</button>
+              <button type="button" class="chip" data-val="14">14</button>
+              <button type="button" class="chip" data-val="15">15</button>
+              <button type="button" class="chip" data-val="16">16</button>
+              <button type="button" class="chip" data-val="18">18</button>
+              <button type="button" class="chip" data-val="20">20</button>
+              <button type="button" class="chip" data-val="22">22</button>
+              <button type="button" class="chip" data-val="25">25</button>
+            </div>
+          </div>
+
+          <div class="expense-row">
+            <div class="expense-head">
+              <label class="expense-label" for="inputTransport">
+                🚇 交通路费 <small class="auto-tag" id="hintTransport">默认¥6</small>
+              </label>
+              <div class="currency-input currency-sm">
+                <span>¥</span>
+                <input type="number" step="0.5" min="0" placeholder="0" id="inputTransport" />
+              </div>
+            </div>
+            <div class="quick-chips" data-target="transport">
+              <button type="button" class="chip" data-val="0">0</button>
+              <button type="button" class="chip" data-val="6" id="chipDefaultTransport">6</button>
+              <button type="button" class="chip" data-val="12">12</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="block-title-row">
+            <span class="block-title">💼 工资补贴/扣款（计入发薪）& 备注</span>
+          </div>
+
+          <div class="extra-row">
+            <div class="sign-toggle" id="extraSignToggle">
+              <button type="button" class="sign-btn active-plus" data-sign="1" id="btnSignPlus">+ 工资补贴</button>
+              <button type="button" class="sign-btn" data-sign="-1" id="btnSignMinus">- 工资扣款</button>
+            </div>
+            <div class="currency-input extra-input-wrap">
+              <span>¥</span>
+              <input type="number" step="1" min="0" placeholder="0" id="inputExtraAbs" />
+            </div>
+          </div>
+
+          <div class="note-row">
+            <input type="text" id="inputNote" maxlength="100" placeholder="添加备注（如：加班补贴、调休、请假事由...）" />
+          </div>
+        </div>
+
+        <div class="editor-footer">
+          <div class="daily-net-bar">
+            <span>当日净剩：</span>
+            <strong id="dayNetPreview">¥0</strong>
+            <small id="dayTotalSpendHint" class="spend-mini-hint">（花销 ¥0）</small>
+          </div>
+          <div class="editor-footer-actions">
+            <span class="save-indicator" id="saveIndicator">✓ 本地实时保存</span>
+            <button type="button" class="btn-text-danger" id="btnResetDayAll" title="清空这一天的打卡、餐交与备注">清空整日</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- 弹窗 A：实习日薪与上下班时间快捷设置接口 -->
+  <div class="modal-backdrop hidden" id="quickWageModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3>💼 设置每日实习工资与工作时间</h3>
+          <p class="modal-subtitle">自动折算半天工资与每秒实时跳钱速率</p>
+        </div>
+        <button class="close-btn" data-close="quickWageModal">✕</button>
+      </div>
+      <form id="quickWageForm" class="modal-body settings-form">
+        <div class="form-group">
+          <label for="qwFullWage">每天实习工资 / 日薪（元/天）</label>
+          <input type="number" step="1" min="0" id="qwFullWage" required />
+          <div class="preset-wage-chips" id="presetWageGroup">
+            <button type="button" class="chip" data-wage="120">¥120</button>
+            <button type="button" class="chip" data-wage="150">¥150</button>
+            <button type="button" class="chip" data-wage="180">¥180</button>
+            <button type="button" class="chip" data-wage="200">¥200</button>
+            <button type="button" class="chip" data-wage="250">¥250</button>
+            <button type="button" class="chip" data-wage="300">¥300</button>
+            <button type="button" class="chip" data-wage="400">¥400</button>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="qwAutoHalf" checked />
+            <span>半天工资自动按日薪的一半计算（<strong id="qwHalfPreview">¥100</strong> / 半天）</span>
+          </label>
+          <div id="qwCustomHalfWrap" class="hidden" style="margin-top:6px">
+            <input type="number" step="1" min="0" id="qwHalfWage" placeholder="自定义半天工资（元）" />
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="qwWorkStart">上班时间（开始跳钱）</label>
+            <input type="time" id="qwWorkStart" required />
+          </div>
+          <div class="form-group">
+            <label for="qwWorkEnd">下班时间（满额到账）</label>
+            <input type="time" id="qwWorkEnd" required />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="quickWageModal">取消</button>
+          <button type="submit" class="btn btn-primary">立即生效</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗 B：攒钱小目标快捷设置 -->
+  <div class="modal-backdrop hidden" id="goalModal">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <div>
+          <h3>🎯 设置你的攒钱小目标</h3>
+          <p class="modal-subtitle">按所有打卡周期累计「扣花销后净剩」自动计算进度</p>
+        </div>
+        <button class="close-btn" data-close="goalModal">✕</button>
+      </div>
+      <form id="goalForm" class="modal-body settings-form">
+        <div class="form-group">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="goalEnableCheck" checked />
+            <span>在主界面顶部展示攒钱进度条</span>
+          </label>
+        </div>
+        <div class="form-group">
+          <label for="goalTitleInput">目标名称（想买什么或攒多少钱）</label>
+          <input type="text" id="goalTitleInput" maxlength="30" placeholder="例如：换新手机 / 毕业旅行基金" required />
+        </div>
+        <div class="form-group">
+          <label for="goalTargetInput">目标金额（元）</label>
+          <input type="number" step="1" min="1" id="goalTargetInput" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="goalModal">取消</button>
+          <button type="submit" class="btn btn-primary">保存目标</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗 C：新用户首次打开 15 秒配置向导 -->
+  <div class="modal-backdrop hidden" id="onboardingModal">
+    <div class="modal modal-md">
+      <div class="onboarding-hero">
+        <span class="onboarding-badge">👋 欢迎使用 · 纯本地零联网</span>
+        <h3>15 秒定制你的实习/兼职算薪方案</h3>
+        <p>所有考勤数据 100% 保存在你电脑本地，支持每秒跳钱桌面悬浮条与自动算薪</p>
+      </div>
+      <form id="onboardingForm" class="modal-body settings-form">
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="obFullWage">💼 每天实习工资（元/天）</label>
+            <input type="number" step="1" min="0" id="obFullWage" value="200" required />
+            <small>半天打卡将自动按一半折算</small>
+          </div>
+          <div class="form-group">
+            <label>⏰ 每日上下班时间</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+              <input type="time" id="obWorkStart" value="09:00" required />
+              <input type="time" id="obWorkEnd" value="18:00" required />
+            </div>
+            <small>用于桌面悬浮条按秒实时计算收入</small>
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="obCycleDay">📅 每月几号开始算薪（1-28）</label>
+            <input type="number" step="1" min="1" max="28" id="obCycleDay" value="25" required />
+            <small>如填 25 即每月25日算至次月24日；填 1 即按自然月</small>
+          </div>
+          <div class="form-group">
+            <label for="obPayday">💰 每月几号发工资（1-28）</label>
+            <input type="number" step="1" min="1" max="28" id="obPayday" value="5" required />
+            <small>日历上会自动标记发薪日与应发总额</small>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>🍱 上班日默认固定花销（元/天，打卡自动带出，不吃可填 0）</label>
+          <div class="ob-four-grid">
+            <div><small>早餐</small><input type="number" step="0.5" min="0" id="obBreakfast" value="10" /></div>
+            <div><small>午餐</small><input type="number" step="0.5" min="0" id="obLunch" value="20" /></div>
+            <div><small>晚餐</small><input type="number" step="0.5" min="0" id="obDinner" value="15" /></div>
+            <div><small>交通费</small><input type="number" step="0.5" min="0" id="obTransport" value="6" /></div>
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="obGoalTitle">🎯 攒钱小目标名称</label>
+            <input type="text" id="obGoalTitle" value="攒钱小目标" maxlength="30" />
+          </div>
+          <div class="form-group">
+            <label for="obGoalTarget">🎯 目标金额（元）</label>
+            <input type="number" step="1" min="1" id="obGoalTarget" value="5000" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="submit" class="btn btn-primary" style="width:100%;padding:10px;font-size:14px">🚀 保存并开启赚钱之旅</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 弹窗 D：当期工资考勤与餐交明细表 -->
+  <div class="modal-backdrop hidden" id="ledgerModal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <div>
+          <h3 id="ledgerModalTitle">当期考勤工资与餐交花销明细表</h3>
+          <p class="modal-subtitle" id="ledgerModalSubtitle">统计周期</p>
+        </div>
+        <button class="close-btn" data-close="ledgerModal">✕</button>
+      </div>
+      <div class="modal-toolbar">
+        <button class="btn btn-primary" id="btnExportCSV">📥 导出 Excel 明细表 (.csv)</button>
+        <button class="btn btn-outline" id="btnExportJSON">💾 导出数据备份 (.json)</button>
+        <label class="btn btn-outline file-label">
+          📤 导入恢复备份
+          <input type="file" id="inputImportJSON" accept=".json" hidden />
+        </label>
+      </div>
+      <div class="modal-body table-scroll">
+        <table class="ledger-table">
+          <thead>
+            <tr>
+              <th>日期</th>
+              <th>星期</th>
+              <th>上午</th>
+              <th>下午</th>
+              <th>出勤</th>
+              <th>应发工资</th>
+              <th>早餐</th>
+              <th>午餐</th>
+              <th>晚餐</th>
+              <th>交通费</th>
+              <th>当日总花销</th>
+              <th>当日净剩</th>
+              <th>备注</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerTableBody"></tbody>
+          <tfoot id="ledgerTableFoot"></tfoot>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 E：全部规则设置 -->
+  <div class="modal-backdrop hidden" id="settingsModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <div>
+          <h3>⚙️ 全部薪资与结算规则设置</h3>
+          <p class="modal-subtitle">修改后立即生效，本地自动持久保存</p>
+        </div>
+        <button class="close-btn" data-close="settingsModal">✕</button>
+      </div>
+      <form id="settingsForm" class="modal-body settings-form">
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="setFullWage">每天实习工资 / 全天日薪（元）</label>
+            <input type="number" step="1" min="0" id="setFullWage" required />
+          </div>
+          <div class="form-group">
+            <label for="setHalfWage">半天工资标准（元）</label>
+            <input type="number" step="1" min="0" id="setHalfWage" required />
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="setWorkStart">每日上班时间</label>
+            <input type="time" id="setWorkStart" required />
+          </div>
+          <div class="form-group">
+            <label for="setWorkEnd">每日下班时间</label>
+            <input type="time" id="setWorkEnd" required />
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="setDefaultBreakfast">打卡默认早餐（元）</label>
+            <input type="number" step="0.5" min="0" id="setDefaultBreakfast" required />
+          </div>
+          <div class="form-group">
+            <label for="setDefaultLunch">打卡默认午餐（元）</label>
+            <input type="number" step="0.5" min="0" id="setDefaultLunch" required />
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="setDefaultDinner">打卡默认晚餐（元）</label>
+            <input type="number" step="0.5" min="0" id="setDefaultDinner" required />
+          </div>
+          <div class="form-group">
+            <label for="setDefaultTransport">打卡默认交通费（元）</label>
+            <input type="number" step="0.5" min="0" id="setDefaultTransport" required />
+          </div>
+        </div>
+
+        <div class="settings-two-col">
+          <div class="form-group">
+            <label for="setCycleDay">每月计薪起始日（1-28）</label>
+            <input type="number" step="1" min="1" max="28" id="setCycleDay" required />
+          </div>
+          <div class="form-group">
+            <label for="setPayday">每月发工资日（1-28）</label>
+            <input type="number" step="1" min="1" max="28" id="setPayday" required />
+          </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content:space-between">
+          <button type="button" class="btn btn-outline" id="btnReopenOnboarding">👋 预览首次配置向导</button>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn btn-ghost" data-close="settingsModal">取消</button>
+            <button type="submit" class="btn btn-primary">保存设置</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/calendar.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

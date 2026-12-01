@@ -1,0 +1,10 @@
+# 严格忽略个人本地考勤数据、自动备份与独立窗口运行缓存（防止个人隐私上传至开源仓库！）
+data/
+*.tmp
+
+# 系统与编辑器临时文件
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
