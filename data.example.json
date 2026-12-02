@@ -5,6 +5,7 @@
     "autoHalfWage": true,
     "workStartTime": "09:00",
     "workEndTime": "18:00",
+    "timezoneMode": "UTC+8",
     "defaultBreakfast": 10,
     "defaultLunch": 20,
     "defaultDinner": 15,
@@ -14,6 +15,9 @@
     "goalEnabled": true,
     "goalTitle": "换新电脑基金",
     "goalTarget": 5000,
+    "skin": "deepseek",
+    "showSpeechBubble": true,
+    "petWalkEnabled": true,
     "onboardingCompleted": false
   },
   "records": {}

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>考勤算薪助手 · 实习与日薪实时管家</title>
+  <title>薪动打卡 · AI 桌宠考勤算薪助手</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
@@ -16,7 +16,7 @@
           <div class="brand-icon">¥</div>
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">考勤算薪助手</h1>
+              <h1 class="brand-title">薪动打卡</h1>
               <button type="button" class="wage-quick-pill" id="btnQuickWage" title="点击快速修改每日实习工资与上下班时间">
                 <span>💼 实习日薪：</span>
                 <strong id="topDailyWageText">¥200/天</strong>
@@ -34,6 +34,9 @@
         <button class="btn btn-float-capsule" id="btnLaunchWidget" title="缩成类似输入法的桌面置顶无边框小胶囊，实时看每秒涨钱">
           <span>📌</span> 桌面悬浮小条
         </button>
+        <button class="btn btn-skin-studio" id="btnOpenSkinModal" title="切换悬浮条主题皮肤、上传自定义人偶 GIF/PNG 动图与设置台词气泡">
+          <span>🎨</span> 皮肤/人偶
+        </button>
         <button class="btn btn-ghost" id="btnPrivacyToggle" title="老板键：一键隐藏/恢复所有敏感金额（快捷键 Alt + H）">
           <span id="privacyIcon">👁</span> <span id="privacyBtnText">隐藏金额</span>
         </button>
@@ -49,9 +52,13 @@
       </div>
     </header>
 
-    <!-- 实时按秒跳钱状态栏 + 饭钱回本提示 + 攒钱小目标进度条 -->
-    <section class="live-ticker-bar" id="liveTickerBar">
+    <!-- 实时按秒跳钱状态栏 + 伴生人偶与气泡 + 饭钱回本提示 + 攒钱小目标进度条 -->
+    <section class="live-ticker-bar skin-whale" id="liveTickerBar">
       <div class="ticker-left">
+        <div class="ticker-mascot-wrap" id="btnTickerMascotClick" title="点击配置人偶动作与皮肤">
+          <div class="ticker-mascot-stage" id="tickerMascotStage"></div>
+          <div class="ticker-speech-bubble" id="tickerSpeechBubble"></div>
+        </div>
         <span class="live-status-badge" id="liveStatusBadge">⚡ 搬砖跳钱中</span>
         <div class="live-money-box">
           <span class="live-label">今日实时进度：</span>
@@ -640,6 +647,161 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- 弹窗 F：皮肤与人偶动作配置中心 -->
+  <div class="modal-backdrop hidden" id="skinModal">
+    <div class="modal modal-lg" style="max-width: 720px;">
+      <div class="modal-header">
+        <div>
+          <h3>🎨 打卡条皮肤与人偶动作配置中心</h3>
+          <p class="modal-subtitle">切换悬浮条主题配色、导入自定义透明 GIF/PNG 动图（大肥鱼/表情包）及定制状态台词</p>
+        </div>
+        <button class="close-btn" data-close="skinModal">✕</button>
+      </div>
+
+      <div class="modal-body settings-form">
+        <!-- 1. 7 位 AI 娘主题角色皮肤切换 -->
+        <div class="form-group">
+          <label>1. 选择陪伴你的 AI 娘桌宠角色（默认 DeepSeek 大肥鱼，共 7 位可切换）</label>
+          <div class="skin-theme-grid" id="skinThemeGrid">
+            <div class="skin-card active" data-skin="deepseek">
+              <div class="skin-swatch swatch-deepseek">🐋</div>
+              <div class="skin-card-info">
+                <strong>DeepSeek 大肥鱼</strong>
+                <small>蓝鲸女仆 · CC BY-NC-SA 4.0</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="chatgpt">
+              <div class="skin-swatch swatch-chatgpt">🐉</div>
+              <div class="skin-card-info">
+                <strong>ChatGPT 龙娘</strong>
+                <small>银白龙角翼 · 非商用</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="claude">
+              <div class="skin-swatch swatch-claude">📚</div>
+              <div class="skin-card-info">
+                <strong>Claude 学者娘</strong>
+                <small>暖橙长发 · 非商用</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="gemini">
+              <div class="skin-swatch swatch-gemini">🐱</div>
+              <div class="skin-card-info">
+                <strong>Gemini 星星猫娘</strong>
+                <small>蓝紫异色瞳 · 非商用</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="kimi">
+              <div class="skin-swatch swatch-kimi">🌙</div>
+              <div class="skin-card-info">
+                <strong>Kimi 月亮少女</strong>
+                <small>银发星空 · 非商用</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="qwen">
+              <div class="skin-swatch swatch-qwen">🪭</div>
+              <div class="skin-card-info">
+                <strong>Qwen 折扇少女</strong>
+                <small>国风青白 · 非商用</small>
+              </div>
+            </div>
+            <div class="skin-card" data-skin="glm">
+              <div class="skin-swatch swatch-glm">🦊</div>
+              <div class="skin-card-info">
+                <strong>GLM 狐狸女仆</strong>
+                <small>黑发白尾 · 非商用</small>
+              </div>
+            </div>
+          </div>
+          <small style="color:#64748b;margin-top:4px">
+            ✨ 美术署名：7 套 Q 版桌宠动画来自 <a href="https://github.com/savanna0425/llm-pet" target="_blank" style="color:#2563eb">llm-pet</a>（作者 <b>ZipZipPipe</b>；DeepSeek 形象基于 <b>上善</b> 鲸鱼设定，遵循 CC BY-NC-SA 4.0），<b>仅限非商业用途</b>。
+          </small>
+        </div>
+
+        <!-- 2. 人偶动图槽位上传（支持单图通用 或 三状态独立动作变身） -->
+        <div class="form-group">
+          <label>2. 配置伴生人偶图片 / 动图（支持透明背景 GIF、PNG、WebP）</label>
+          <small style="margin-bottom:4px">💡 可只传「通用单图」一图到底；也可按状态分别传 3 张不同动作动图（如睡觉、干饭搬砖、戴墨镜纯赚），达标时将自动切换动作！</small>
+
+          <div class="mascot-slots-grid">
+            <div class="slot-card" data-slot="all">
+              <div class="slot-preview" id="slotPreview_all"><span>🌟</span></div>
+              <div class="slot-title">通用单图（全状态兜底）</div>
+              <div class="slot-actions">
+                <label class="btn btn-xs btn-primary-soft file-label">
+                  上传动图 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="all" hidden />
+                </label>
+                <button type="button" class="btn btn-xs btn-ghost-muted" data-clear-slot="all">清空</button>
+              </div>
+            </div>
+
+            <div class="slot-card" data-slot="sleep">
+              <div class="slot-preview" id="slotPreview_sleep"><span>☕</span></div>
+              <div class="slot-title">① 未打卡/休息动作</div>
+              <div class="slot-actions">
+                <label class="btn btn-xs btn-outline file-label">
+                  上传 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="sleep" hidden />
+                </label>
+                <button type="button" class="btn btn-xs btn-ghost-muted" data-clear-slot="sleep">清空</button>
+              </div>
+            </div>
+
+            <div class="slot-card" data-slot="work">
+              <div class="slot-preview" id="slotPreview_work"><span>💦</span></div>
+              <div class="slot-title">② 搬砖赚饭钱动作</div>
+              <div class="slot-actions">
+                <label class="btn btn-xs btn-outline file-label">
+                  上传 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="work" hidden />
+                </label>
+                <button type="button" class="btn btn-xs btn-ghost-muted" data-clear-slot="work">清空</button>
+              </div>
+            </div>
+
+            <div class="slot-card" data-slot="rich">
+              <div class="slot-preview" id="slotPreview_rich"><span>🎉</span></div>
+              <div class="slot-title">③ 回本纯赚庆祝动作</div>
+              <div class="slot-actions">
+                <label class="btn btn-xs btn-outline file-label">
+                  上传 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="rich" hidden />
+                </label>
+                <button type="button" class="btn btn-xs btn-ghost-muted" data-clear-slot="rich">清空</button>
+              </div>
+            </div>
+          </div>
+          <small style="color:#64748b;margin-top:3px">📂 开发者模板约定：后续把默认动图命名为 <code>whale_sleep.gif</code> / <code>whale_work.gif</code> / <code>whale_rich.gif</code> 放入 <code>public/mascots/</code> 目录即可作为内置默认模板生效。</small>
+        </div>
+
+        <!-- 3. 头顶动态台词小气泡与桌宠散步开关 -->
+        <div class="form-group">
+          <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <label>3. 桌宠互动与台词气泡设置</label>
+            <div style="display:flex;align-items:center;gap:12px">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="skinWalkToggle" checked />
+                <span>桌面悬浮条空闲时左右散步</span>
+              </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="skinBubbleToggle" checked />
+                <span>显示头顶台词气泡</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="quotes-inputs" id="quotesInputsWrap">
+            <input type="text" id="quoteSleepInput" maxlength="60" placeholder="未打卡气泡台词（留空使用默认：呼呼 Zzz... 今天还没打卡，先休息不跳钱~）" />
+            <input type="text" id="quoteWorkInput" maxlength="60" placeholder="赚饭钱气泡台词（留空使用默认：边吃白饭边干活💦 正在努力赚回今日餐交！）" />
+            <input type="text" id="quoteRichInput" maxlength="60" placeholder="回本纯赚气泡台词（留空使用默认：✨ 餐交已赚回！接下来每一秒都是纯赚！）" />
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" data-close="skinModal">关闭</button>
+          <button type="button" class="btn btn-primary" id="btnSaveSkinQuotes">保存皮肤与台词配置</button>
+        </div>
+      </div>
     </div>
   </div>
 

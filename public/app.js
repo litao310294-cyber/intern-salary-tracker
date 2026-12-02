@@ -34,8 +34,15 @@
       goalEnabled: true,
       goalTitle: '攒钱小目标',
       goalTarget: 5000,
+      skin: 'deepseek',
+      showSpeechBubble: true,
+      petWalkEnabled: true,
+      mascotSlots: { all: '', sleep: '', work: '', rich: '' },
+      customQuotes: { sleep: '', work: '', rich: '' },
       onboardingCompleted: true
     },
+    templateMascots: {},
+    mascotCacheBust: Date.now(),
     records: {},
     viewMode: 'cycle',
     cycleAnchor: { year: 2026, month: 11 },
@@ -52,6 +59,171 @@
   let saveTimer = null;
   let pendingDayPayload = null;
   let hasSentCloseBeacon = false;
+  let lastRenderedMascotSig = '';
+  let spriteAnimTimer = null;
+  let spriteFrameIdx = 0;
+  let spriteInteractUntilMs = 0;
+  let spriteInteractAction = 'wave';
+  let spriteInteractQuote = '';
+  let spriteInteractIdx = 0;
+  let currentSpriteState = { skin: 'deepseek', phase: 'sleep' };
+  const spriteImgCache = {};
+
+  const INTERACT_QUOTES = [
+    '👋 嗨！被你点到啦，今天也在元气满满搬砖中~',
+    '✨ 摸摸头！每一秒都在悄悄变成小钱钱哦~',
+    '🎉 嘿嘿，离发薪日又近了一步！继续冲！',
+    '🥤 别太累啦，喝口水伸个懒腰，我陪你一起赚~'
+  ];
+
+  const PET_SKINS = ['deepseek', 'chatgpt', 'claude', 'gemini', 'kimi', 'qwen', 'glm'];
+
+  const SPRITE_ROW_MAP = {
+    idle: { row: 0, frames: 6, ms: 160 },
+    walkRight: { row: 1, frames: 8, ms: 110 },
+    walkLeft: { row: 2, frames: 8, ms: 110 },
+    wave: { row: 3, frames: 4, ms: 150 },
+    jump: { row: 4, frames: 5, ms: 140 },
+    sleep: { row: 6, frames: 6, ms: 180 }, // waiting
+    work: { row: 7, frames: 6, ms: 140 },  // work
+    rich: { row: 4, frames: 5, ms: 140 }   // jump celebration
+  };
+
+  function normalizeSkinKey(skin) {
+    const s = String(skin || 'deepseek').toLowerCase();
+    const map = { whale: 'deepseek', cat: 'gemini', capy: 'claude', pixel: 'chatgpt', gpt: 'chatgpt' };
+    const m = map[s] || s;
+    return PET_SKINS.includes(m) ? m : 'deepseek';
+  }
+
+  const DEFAULT_BUBBLE_QUOTES = {
+    deepseek: {
+      sleep: '呼呼 Zzz... 今天还没打卡喂白饭，先休息不跳钱~',
+      work: '边吃白饭边干活💦 努力赚回今日三餐路费中！',
+      rich: '✨ 白饭钱已赚回！接下来每一秒都是纯赚！'
+    },
+    chatgpt: {
+      sleep: '龙娘待机中... 打卡后开启今日算薪任务~',
+      work: '全速运转中⚡ 正在为你赚回今天的餐交成本！',
+      rich: '🐉 龙娘欢呼！今日花销已回本，每秒都在纯赚！'
+    },
+    claude: {
+      sleep: '翻书休息中... 今天尚未打卡，暂不计费哦~',
+      work: '认真核对每一分收入📚 正在冲刺今日回本线！',
+      rich: '☀️ 今日饭钱已稳稳回本，现在每一秒都是净收益~'
+    },
+    gemini: {
+      sleep: '喵呜~ 星星猫娘待机中，打卡后开始跳钱！',
+      work: '猫爪哒哒哒✨ 正在努力赚回今天的餐交费~',
+      rich: '🌟 星星闪耀！餐交已赚回，进入纯赚模式喵！'
+    },
+    kimi: {
+      sleep: '月光安静陪伴中🌙 打卡后开始计算今日收入~',
+      work: '长文速读搬砖中... 距离回本越来越近啦！',
+      rich: '🌙 月亮少女庆祝！今日开销已回本，纯赚中~'
+    },
+    qwen: {
+      sleep: '轻摇折扇休息中🪭 打卡后开启今日算薪~',
+      work: '有条不紊干活中，稳步赚回今日三餐路费！',
+      rich: '🪭 折扇轻展！今日餐交已回本，稳稳纯赚！'
+    },
+    glm: {
+      sleep: '狐狸女仆闭目养神中🦊 打卡后开工~',
+      work: '摇尾巴努力工作中💦 目标赚回今日餐交！',
+      rich: '🦊 小狐狸欢呼！餐交已赚回，纯赚进行时！'
+    }
+  };
+
+  function getSpriteImage(skin) {
+    const sk = normalizeSkinKey(skin);
+    if (spriteImgCache[sk]) return spriteImgCache[sk];
+    const url = (state.templateMascots || {})[`pet_${sk}`] || `/pets/${sk}/spritesheet.png`;
+    const img = new Image();
+    img.src = url;
+    spriteImgCache[sk] = img;
+    return img;
+  }
+
+  function startSpriteLoopIfNeeded() {
+    if (spriteAnimTimer) return;
+    spriteAnimTimer = setInterval(() => {
+      const canvas = document.getElementById('tickerSpriteCanvas');
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const { skin, phase } = currentSpriteState;
+      const img = getSpriteImage(skin);
+      if (!img.complete || img.naturalWidth === 0) return;
+
+      const isInteracting = Date.now() < spriteInteractUntilMs;
+      const actionKey = isInteracting ? spriteInteractAction : (SPRITE_ROW_MAP[phase] ? phase : 'idle');
+      const spec = SPRITE_ROW_MAP[actionKey] || SPRITE_ROW_MAP.idle;
+
+      spriteFrameIdx = (spriteFrameIdx + 1) % spec.frames;
+      const cellW = 192;
+      const cellH = 208;
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(
+        img,
+        spriteFrameIdx * cellW,
+        spec.row * cellH,
+        cellW,
+        cellH,
+        0,
+        0,
+        canvas.width,
+        canvas.height
+      );
+    }, 145);
+  }
+
+  function getFallbackMascotSVG(skin, phase) {
+    if (phase === 'boss') {
+      return `<svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="20" fill="#475569" stroke="#94a3b8" stroke-width="2.5"/><path d="M32 20v12l8 5" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round" fill="none"/></svg>`;
+    }
+    const sk = ['whale', 'cat', 'capy', 'pixel'].includes(skin) ? skin : 'whale';
+    if (sk === 'cat') {
+      const eyes = phase === 'sleep'
+        ? `<path d="M21 32q3 3 6 0M37 32q3 3 6 0" stroke="#334155" stroke-width="2.2" fill="none"/>`
+        : (phase === 'rich'
+          ? `<rect x="19" y="27" width="11" height="6" rx="2" fill="#1e293b"/><rect x="34" y="27" width="11" height="6" rx="2" fill="#1e293b"/><line x1="30" y1="30" x2="34" y2="30" stroke="#1e293b" stroke-width="2"/>`
+          : `<circle cx="24" cy="31" r="2.6" fill="#1e293b"/><circle cx="40" cy="31" r="2.6" fill="#1e293b"/>`);
+      return `<svg viewBox="0 0 64 64"><polygon points="16,25 18,11 28,20" fill="#fff" stroke="#f43f5e" stroke-width="2"/><polygon points="48,25 46,11 36,20" fill="#fff" stroke="#f43f5e" stroke-width="2"/><ellipse cx="32" cy="35" rx="19" ry="15" fill="#fff" stroke="#fda4af" stroke-width="2"/>${eyes}<path d="M29 36q3 3 6 0" stroke="#f43f5e" stroke-width="2" fill="none"/></svg>`;
+    }
+    if (sk === 'capy') {
+      return `<svg viewBox="0 0 64 64"><circle cx="32" cy="13" r="5" fill="#f97316"/><circle cx="20" cy="21" r="4" fill="#92400e"/><circle cx="44" cy="21" r="4" fill="#92400e"/><rect x="14" y="19" width="36" height="30" rx="14" fill="#b45309" stroke="#78350f" stroke-width="2"/><line x1="21" y1="29" x2="26" y2="29" stroke="#292524" stroke-width="2.5"/><line x1="38" y1="29" x2="43" y2="29" stroke="#292524" stroke-width="2.5"/></svg>`;
+    }
+    if (sk === 'pixel') {
+      const glow = phase === 'rich' ? '#a3e635' : (phase === 'sleep' ? '#64748b' : '#22d3ee');
+      const txt = phase === 'sleep' ? '--' : (phase === 'rich' ? '¥¥' : '^^');
+      return `<svg viewBox="0 0 64 64"><rect x="29" y="8" width="6" height="8" fill="#a855f7"/><rect x="13" y="16" width="38" height="32" rx="6" fill="#1e1b4b" stroke="#a855f7" stroke-width="2.5"/><rect x="18" y="22" width="28" height="18" rx="3" fill="#09090b"/><text x="32" y="35" text-anchor="middle" font-family="monospace" font-size="12" font-weight="bold" fill="${glow}">${txt}</text></svg>`;
+    }
+    // default whale
+    const crown = phase === 'rich' ? `<polygon points="22,13 26,5 32,11 38,5 42,13" fill="#fbbf24"/>` : '';
+    const wEyes = phase === 'sleep'
+      ? `<path d="M21 31q3 3 6 0M37 31q3 3 6 0" stroke="#0f172a" stroke-width="2.2" fill="none"/>`
+      : `<circle cx="24" cy="30" r="2.8" fill="#0f172a"/><circle cx="39" cy="30" r="2.8" fill="#0f172a"/>`;
+    return `<svg viewBox="0 0 64 64">${crown}<path d="M12 34c0-13 9-21 21-21s20 8 20 20c0 4 5 5 8 2 0 7-5 11-11 10-4 5-11 7-18 7-12 0-20-7-20-18z" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/><path d="M16 38c4 8 24 8 29 1-6 2-22 2-29-1z" fill="#f0f9ff"/>${wEyes}</svg>`;
+  }
+
+  function resolveMascotDisplayUrl(skin, phase) {
+    if (phase === 'boss') return '';
+    const slots = state.settings.mascotSlots || {};
+    if (slots[phase]) return `/api/mascot-image?slot=${phase}&v=${state.mascotCacheBust}`;
+    if (slots.all) return `/api/mascot-image?slot=all&v=${state.mascotCacheBust}`;
+    const sk = normalizeSkinKey(skin);
+    const tmpl = state.templateMascots || {};
+    if (tmpl[`${sk}_${phase}`]) return tmpl[`${sk}_${phase}`];
+    if (tmpl[`${sk}_all`]) return tmpl[`${sk}_all`];
+    return '';
+  }
+
+  function resolveSpeechQuote(skin, phase) {
+    const sk = normalizeSkinKey(skin);
+    const custom = state.settings.customQuotes || {};
+    if (custom[phase] && custom[phase].trim()) return custom[phase].trim();
+    return (DEFAULT_BUBBLE_QUOTES[sk] && DEFAULT_BUBBLE_QUOTES[sk][phase]) || '';
+  }
 
   const els = {
     topDailyWageText: document.getElementById('topDailyWageText'),
@@ -60,11 +232,16 @@
     ruleSummaryText: document.getElementById('ruleSummaryText'),
 
     btnLaunchWidget: document.getElementById('btnLaunchWidget'),
+    btnOpenSkinModal: document.getElementById('btnOpenSkinModal'),
     btnPrivacyToggle: document.getElementById('btnPrivacyToggle'),
     privacyIcon: document.getElementById('privacyIcon'),
     privacyBtnText: document.getElementById('privacyBtnText'),
 
     // 实时跳钱栏与攒钱目标
+    liveTickerBar: document.getElementById('liveTickerBar'),
+    btnTickerMascotClick: document.getElementById('btnTickerMascotClick'),
+    tickerMascotStage: document.getElementById('tickerMascotStage'),
+    tickerSpeechBubble: document.getElementById('tickerSpeechBubble'),
     liveStatusBadge: document.getElementById('liveStatusBadge'),
     liveEarnedCounter: document.getElementById('liveEarnedCounter'),
     liveRateHint: document.getElementById('liveRateHint'),
@@ -200,7 +377,17 @@
     setDefaultTransport: document.getElementById('setDefaultTransport'),
     setCycleDay: document.getElementById('setCycleDay'),
     setPayday: document.getElementById('setPayday'),
-    btnReopenOnboarding: document.getElementById('btnReopenOnboarding')
+    btnReopenOnboarding: document.getElementById('btnReopenOnboarding'),
+
+    // 皮肤与人偶工坊弹窗
+    skinModal: document.getElementById('skinModal'),
+    skinThemeGrid: document.getElementById('skinThemeGrid'),
+    skinWalkToggle: document.getElementById('skinWalkToggle'),
+    skinBubbleToggle: document.getElementById('skinBubbleToggle'),
+    quoteSleepInput: document.getElementById('quoteSleepInput'),
+    quoteWorkInput: document.getElementById('quoteWorkInput'),
+    quoteRichInput: document.getElementById('quoteRichInput'),
+    btnSaveSkinQuotes: document.getElementById('btnSaveSkinQuotes')
   };
 
   function saveLocalMirror() {
@@ -464,7 +651,7 @@
     return sumNet;
   }
 
-  // --- 按秒实时计算今日搬砖收入 + 饭钱路费回本状态 ---
+  // --- 按秒实时计算今日搬砖收入（严格按打卡状态驱动：未打卡不跳钱，半天按对应半程跳钱） ---
   function updateLiveTicker() {
     const s = state.settings;
     const startSec = parseHHMMToSeconds(s.workStartTime, 9 * 3600);
@@ -472,22 +659,29 @@
     if (endSec <= startSec) endSec = startSec + 8 * 3600;
 
     const spanSec = endSec - startSec;
+    const midSec = startSec + spanSec / 2;
     const todayKey = formatDateKey(getBeijingNow());
     const todayRec = getDayRecord(todayKey);
+    const hasPunch = todayRec.am || todayRec.pm;
     const defaultDailyCost = s.defaultBreakfast + s.defaultLunch + s.defaultDinner + s.defaultTransport;
-    const todayCost = (todayRec.am || todayRec.pm) ? calcDayMetrics(todayRec).totalExpense : defaultDailyCost;
+    const todayCost = hasPunch ? calcDayMetrics(todayRec).totalExpense : defaultDailyCost;
 
-    // 只打下午半天时按后半程上限 halfDayWage 跳动，其余默认按日薪 fullDayWage 匀速跳动
+    // 确定当日跳钱区间与上限（未打卡时仅用于演示预览计算基准）
     let targetWage = s.fullDayWage;
     let activeStartSec = startSec;
-    let activeSpanSec = spanSec;
-    if (!todayRec.am && todayRec.pm) {
+    let activeEndSec = endSec;
+    if (todayRec.am && !todayRec.pm) {
       targetWage = s.halfDayWage;
-      activeStartSec = startSec + spanSec / 2;
-      activeSpanSec = spanSec / 2;
+      activeStartSec = startSec;
+      activeEndSec = midSec;
+    } else if (!todayRec.am && todayRec.pm) {
+      targetWage = s.halfDayWage;
+      activeStartSec = midSec;
+      activeEndSec = endSec;
     }
 
-    const ratePerSec = activeSpanSec > 0 ? targetWage / activeSpanSec : 0;
+    const activeSpanSec = Math.max(60, activeEndSec - activeStartSec);
+    const ratePerSec = targetWage / activeSpanSec;
     const ratePerMin = ratePerSec * 60;
 
     const now = getBeijingNow();
@@ -498,31 +692,43 @@
     let statusCls = 'live-status-badge';
 
     if (state.demoTickerActive) {
-      // 演示模式：从回本线前约 ¥46 起跳，方便非工作时间随时拍视频展示每秒涨钱与突破回本瞬间！
+      const demoTarget = hasPunch ? targetWage : s.fullDayWage;
       const baseStart = Math.max(0, todayCost - 4.5);
       const elapsedSec = (Date.now() - state.demoStartedAtMs) / 1000;
-      // 演示速率适度提速（每秒约 +¥0.85），既肉眼丝滑又能在几秒内看到突破回本！
-      const demoSpan = Math.max(20, targetWage - baseStart);
+      const demoSpan = Math.max(20, demoTarget - baseStart);
       earnedNow = baseStart + ((elapsedSec * 0.85) % (demoSpan + 5));
-      if (earnedNow > targetWage) earnedNow = targetWage;
+      if (earnedNow > demoTarget) earnedNow = demoTarget;
       statusText = '🎬 演示跳钱中';
       statusCls = 'live-status-badge demo';
+    } else if (!hasPunch) {
+      // 未打卡（休息 / 请假 / 待打卡）：严格保持 0 元不计算
+      earnedNow = 0;
+      statusText = '☕ 今日未打卡（请假/休息中）';
+      statusCls = 'live-status-badge idle';
     } else if (nowSec < activeStartSec) {
       earnedNow = 0;
       const waitMin = Math.ceil((activeStartSec - nowSec) / 60);
-      statusText = `🌅 距上班 ${waitMin} 分钟`;
+      const shiftLabel = (!todayRec.am && todayRec.pm) ? '下午班' : '上班';
+      statusText = `🌅 已打卡 · 距${shiftLabel} ${waitMin} 分钟`;
       statusCls = 'live-status-badge idle';
-    } else if (nowSec >= endSec) {
-      earnedNow = (todayRec.am || todayRec.pm) ? calcDayMetrics(todayRec).attendanceWage : targetWage;
-      statusText = '🌙 今日已下班';
+    } else if (nowSec >= activeEndSec) {
+      earnedNow = targetWage;
+      if (todayRec.am && !todayRec.pm && nowSec < endSec) {
+        statusText = '✓ 上午半天已完成（打下午卡继续跳钱）';
+      } else {
+        statusText = '🌙 今日考勤时段已完成';
+      }
       statusCls = 'live-status-badge idle';
     } else {
       earnedNow = Math.min(targetWage, Math.max(0, (nowSec - activeStartSec) * ratePerSec));
-      const remainSec = Math.max(0, Math.floor(endSec - nowSec));
+      const remainSec = Math.max(0, Math.floor(activeEndSec - nowSec));
       const rh = String(Math.floor(remainSec / 3600)).padStart(2, '0');
       const rm = String(Math.floor((remainSec % 3600) / 60)).padStart(2, '0');
       const rs = String(remainSec % 60).padStart(2, '0');
-      statusText = `⚡ 搬砖中 · 距下班 ${rh}:${rm}:${rs}`;
+      const modePrefix = (todayRec.am && todayRec.pm)
+        ? '全天搬砖中'
+        : (todayRec.am ? '上午搬砖中' : '下午搬砖中');
+      statusText = `⚡ ${modePrefix} · 剩余 ${rh}:${rm}:${rs}`;
     }
 
     els.liveStatusBadge.className = statusCls;
@@ -533,6 +739,11 @@
       els.liveRateHint.textContent = '（金额已隐藏）';
       els.breakevenPill.className = 'breakeven-pill';
       els.breakevenPill.textContent = '🙈 隐私保护模式开启中（按 Alt+H 恢复）';
+    } else if (!hasPunch && !state.demoTickerActive) {
+      els.liveEarnedCounter.textContent = '¥0.000';
+      els.liveRateHint.textContent = '（待打卡）';
+      els.breakevenPill.className = 'breakeven-pill';
+      els.breakevenPill.textContent = '📌 在右侧点击「上午 / 下午 / 全天打卡」后开始按秒计算今日工资';
     } else {
       els.liveEarnedCounter.textContent = `¥${earnedNow.toFixed(3)}`;
       els.liveRateHint.textContent = `（+¥${ratePerMin.toFixed(2)}/分钟）`;
@@ -548,6 +759,49 @@
         const diff = todayCost - earnedNow;
         els.breakevenPill.className = 'breakeven-pill';
         els.breakevenPill.textContent = `🍜 饭钱路费回本进度：¥${earnedNow.toFixed(2)} / ¥${fmtNumRaw(todayCost)}（还差 ¥${diff.toFixed(2)} 回本）`;
+      }
+    }
+
+    // 同步伴生人偶动作与头顶气泡台词（优先自定义上传图 -> 其次 7 位 AI 娘 spritesheet.png）
+    const activeSkin = normalizeSkinKey(s.skin);
+    els.liveTickerBar.className = `live-ticker-bar skin-${activeSkin}`;
+
+    let mascotPhase = 'sleep';
+    if (state.privacyMode) {
+      mascotPhase = 'boss';
+    } else if (hasPunch || state.demoTickerActive) {
+      mascotPhase = (todayCost <= 0 || earnedNow >= todayCost) ? 'rich' : 'work';
+    }
+
+    currentSpriteState = { skin: activeSkin, phase: mascotPhase };
+    const customUrl = resolveMascotDisplayUrl(activeSkin, mascotPhase);
+    const useSprite = !customUrl && mascotPhase !== 'boss';
+    const sig = `${activeSkin}|${mascotPhase}|${customUrl}|${useSprite}`;
+
+    if (sig !== lastRenderedMascotSig) {
+      lastRenderedMascotSig = sig;
+      if (customUrl) {
+        els.tickerMascotStage.innerHTML = `<img src="${customUrl}" alt="mascot" />`;
+      } else if (useSprite) {
+        els.tickerMascotStage.innerHTML = `<canvas id="tickerSpriteCanvas" width="160" height="176"></canvas>`;
+        startSpriteLoopIfNeeded();
+      } else {
+        els.tickerMascotStage.innerHTML = getFallbackMascotSVG(activeSkin, mascotPhase);
+      }
+    }
+
+    if (state.privacyMode || s.showSpeechBubble === false) {
+      els.tickerSpeechBubble.classList.add('hidden');
+    } else if (Date.now() < spriteInteractUntilMs && spriteInteractQuote) {
+      els.tickerSpeechBubble.textContent = spriteInteractQuote;
+      els.tickerSpeechBubble.classList.remove('hidden');
+    } else {
+      const qTxt = resolveSpeechQuote(activeSkin, mascotPhase);
+      if (qTxt) {
+        els.tickerSpeechBubble.textContent = `💬 ${qTxt}`;
+        els.tickerSpeechBubble.classList.remove('hidden');
+      } else {
+        els.tickerSpeechBubble.classList.add('hidden');
       }
     }
 
@@ -993,6 +1247,38 @@
     els.quickWageModal.classList.remove('hidden');
   }
 
+  function renderSkinStudioModal() {
+    const s = state.settings;
+    const activeSkin = normalizeSkinKey(s.skin);
+    els.skinThemeGrid.querySelectorAll('.skin-card').forEach((card) => {
+      card.classList.toggle('active', card.dataset.skin === activeSkin);
+    });
+
+    const slots = s.mascotSlots || {};
+    const icons = { all: '🌟', sleep: '☕', work: '💦', rich: '🎉' };
+    for (const slot of ['all', 'sleep', 'work', 'rich']) {
+      const box = document.getElementById(`slotPreview_${slot}`);
+      if (!box) continue;
+      if (slots[slot]) {
+        box.innerHTML = `<img src="/api/mascot-image?slot=${slot}&v=${state.mascotCacheBust}" alt="${slot}" />`;
+      } else {
+        box.innerHTML = `<span>${icons[slot]}</span>`;
+      }
+    }
+
+    els.skinWalkToggle.checked = s.petWalkEnabled !== false;
+    els.skinBubbleToggle.checked = s.showSpeechBubble !== false;
+    const cq = s.customQuotes || {};
+    els.quoteSleepInput.value = cq.sleep || '';
+    els.quoteWorkInput.value = cq.work || '';
+    els.quoteRichInput.value = cq.rich || '';
+  }
+
+  function openSkinModal() {
+    renderSkinStudioModal();
+    els.skinModal.classList.remove('hidden');
+  }
+
   function openOnboardingModal() {
     const s = state.settings;
     els.obFullWage.value = s.fullDayWage;
@@ -1194,6 +1480,94 @@
         const err = await res.json().catch(() => ({}));
         alert(err.error || '无法打开桌面悬浮条');
       }
+    });
+
+    // 皮肤与人偶配置中心交互（点击小人偶招手互动，点击配置按钮打开弹窗）
+    els.btnOpenSkinModal.addEventListener('click', openSkinModal);
+    els.btnTickerMascotClick.addEventListener('click', (e) => {
+      if (e.target.closest('#tickerMascotStage')) {
+        spriteInteractIdx = (spriteInteractIdx + 1) % INTERACT_QUOTES.length;
+        spriteInteractAction = (spriteInteractIdx % 2 === 0) ? 'wave' : 'jump';
+        spriteInteractQuote = INTERACT_QUOTES[spriteInteractIdx];
+        spriteInteractUntilMs = Date.now() + 2200;
+        spriteFrameIdx = 0;
+        updateLiveTicker();
+        return;
+      }
+      openSkinModal();
+    });
+
+    els.skinThemeGrid.addEventListener('click', async (e) => {
+      const card = e.target.closest('.skin-card');
+      if (!card) return;
+      await saveSettingsToServer({ skin: card.dataset.skin });
+      renderSkinStudioModal();
+    });
+
+    document.querySelectorAll('[data-upload-slot]').forEach((input) => {
+      input.addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const slot = input.dataset.uploadSlot;
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const res = await fetch('/api/upload-mascot', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ slot, dataUrl })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || '上传失败');
+          state.settings = data.settings;
+          state.mascotCacheBust = Date.now();
+          lastRenderedMascotSig = '';
+          saveLocalMirror();
+          renderSkinStudioModal();
+          renderAll(true);
+        } catch (err) {
+          alert(err.message || '图片上传失败');
+        } finally {
+          e.target.value = '';
+        }
+      });
+    });
+
+    document.querySelectorAll('[data-clear-slot]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const slot = btn.dataset.clearSlot;
+        const res = await fetch('/api/upload-mascot', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slot, clear: true })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          state.settings = data.settings;
+          state.mascotCacheBust = Date.now();
+          lastRenderedMascotSig = '';
+          saveLocalMirror();
+          renderSkinStudioModal();
+          renderAll(true);
+        }
+      });
+    });
+
+    els.btnSaveSkinQuotes.addEventListener('click', async () => {
+      await saveSettingsToServer({
+        petWalkEnabled: els.skinWalkToggle.checked,
+        showSpeechBubble: els.skinBubbleToggle.checked,
+        customQuotes: {
+          sleep: els.quoteSleepInput.value.trim(),
+          work: els.quoteWorkInput.value.trim(),
+          rich: els.quoteRichInput.value.trim()
+        }
+      });
+      els.skinModal.classList.add('hidden');
     });
 
     // 老板键（按钮 + Alt+H 快捷键）
@@ -1529,6 +1903,7 @@
       if (res.ok) {
         const data = await res.json();
         state.settings = { ...state.settings, ...(data.settings || {}) };
+        state.templateMascots = data.templateMascots || {};
         const merged = { ...(data.records || {}) };
         const dirty = loadDirtyQueue();
         for (const [k, v] of Object.entries(dirty)) {

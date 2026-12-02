@@ -176,10 +176,10 @@ input, button {
   gap: 14px;
   background: linear-gradient(90deg, #0f172a 0%, #1e293b 65%, #0f172a 100%);
   color: #f8fafc;
-  padding: 9px 15px;
+  padding: 8px 15px;
   border-radius: var(--radius-md);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
 }
 
 .ticker-left {
@@ -187,6 +187,8 @@ input, button {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  flex: 1;
+  min-width: 0;
 }
 
 .live-status-badge {
@@ -274,19 +276,7 @@ input, button {
   font-weight: 700;
 }
 
-/* 攒钱小目标进度条 */
-.goal-box {
-  min-width: 280px;
-  max-width: 360px;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  background: rgba(255, 255, 255, 0.06);
-  padding: 6px 11px;
-  border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
+/* 攒钱小目标进度条（保留旧选择器兼容） */
 
 .goal-top {
   display: flex;
@@ -1109,4 +1099,222 @@ input, button {
 @media (max-width: 1100px) {
   .kpi-grid { grid-template-columns: repeat(2, 1fr); }
   .workspace { grid-template-columns: 1fr; }
+}
+
+/* --- 皮肤与人偶配置中心 & 实时栏主题皮肤样式 --- */
+.btn-skin-studio {
+  background: linear-gradient(135deg, #ede9fe 0%, #fce7f3 100%);
+  color: #6d28d9;
+  border: 1px solid #c4b5fd;
+}
+.btn-skin-studio:hover {
+  background: #ddd6fe;
+  color: #5b21b6;
+  transform: translateY(-1px);
+}
+
+/* 实时栏 7 位 AI 娘主题皮肤切换 */
+.live-ticker-bar.skin-deepseek, .live-ticker-bar.skin-whale {
+  background: linear-gradient(90deg, #0b192c 0%, #1e3a8a 60%, #0f172a 100%);
+  border: 1px solid rgba(96, 165, 250, 0.45);
+}
+.live-ticker-bar.skin-chatgpt, .live-ticker-bar.skin-pixel {
+  background: linear-gradient(90deg, #064e3b 0%, #0f766e 55%, #0f172a 100%);
+  border: 1px solid rgba(52, 211, 153, 0.5);
+}
+.live-ticker-bar.skin-claude, .live-ticker-bar.skin-capy {
+  background: linear-gradient(90deg, #431407 0%, #9a3412 55%, #292524 100%);
+  border: 1px solid rgba(251, 146, 60, 0.5);
+}
+.live-ticker-bar.skin-gemini, .live-ticker-bar.skin-cat {
+  background: linear-gradient(90deg, #2e1065 0%, #5b21b6 55%, #1e1b4b 100%);
+  border: 1px solid rgba(192, 132, 252, 0.55);
+}
+.live-ticker-bar.skin-kimi {
+  background: linear-gradient(90deg, #0f172a 0%, #334155 55%, #1e293b 100%);
+  border: 1px solid rgba(148, 163, 184, 0.5);
+}
+.live-ticker-bar.skin-qwen {
+  background: linear-gradient(90deg, #164e63 0%, #1d4ed8 55%, #0f172a 100%);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+}
+.live-ticker-bar.skin-glm {
+  background: linear-gradient(90deg, #18181b 0%, #4c1d95 55%, #09090b 100%);
+  border: 1px solid rgba(167, 139, 250, 0.5);
+}
+
+@keyframes mascotBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.ticker-mascot-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  position: relative;
+}
+
+.ticker-mascot-stage {
+  width: 82px;
+  height: 90px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+  flex-shrink: 0;
+  transition: transform 0.12s ease;
+}
+.ticker-mascot-stage:active {
+  transform: scale(0.94);
+}
+.ticker-mascot-stage img {
+  width: 80px;
+  height: 88px;
+  object-fit: contain;
+}
+.ticker-mascot-stage canvas {
+  width: 80px;
+  height: 88px;
+}
+.ticker-mascot-stage svg {
+  width: 66px;
+  height: 66px;
+}
+
+.ticker-speech-bubble {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 11px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  white-space: nowrap;
+}
+
+/* 攒钱小目标进度条 */
+.goal-box {
+  width: 270px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  padding: 7px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+/* 皮肤配置弹窗 */
+.skin-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+  margin-top: 4px;
+}
+
+.skin-card {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  background: #fff;
+  transition: all 0.14s ease;
+}
+.skin-card:hover {
+  border-color: #94a3b8;
+}
+.skin-card.active {
+  border-color: var(--emerald);
+  background: var(--emerald-bg);
+  box-shadow: 0 0 0 2px rgba(5, 150, 105, 0.14);
+}
+
+.skin-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.swatch-deepseek, .swatch-whale { background: linear-gradient(135deg, #0f172a, #2563eb); }
+.swatch-chatgpt, .swatch-pixel { background: linear-gradient(135deg, #065f46, #10b981); }
+.swatch-claude, .swatch-capy { background: linear-gradient(135deg, #7c2d12, #f97316); }
+.swatch-gemini, .swatch-cat { background: linear-gradient(135deg, #4c1d95, #a855f7); }
+.swatch-kimi { background: linear-gradient(135deg, #1e293b, #64748b); }
+.swatch-qwen { background: linear-gradient(135deg, #0e7490, #38bdf8); }
+.swatch-glm { background: linear-gradient(135deg, #18181b, #6d28d9); }
+
+.skin-card-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.skin-card-info strong { font-size: 12.5px; }
+.skin-card-info small { font-size: 10.5px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.mascot-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 9px;
+}
+
+.slot-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 9px 8px;
+  background: var(--bg-subtle);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.slot-preview {
+  width: 60px;
+  height: 60px;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px dashed #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  overflow: hidden;
+}
+.slot-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.slot-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-main);
+  text-align: center;
+}
+
+.slot-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.quotes-inputs {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 6px;
 }

@@ -1,4 +1,4 @@
-# 💰 考勤算薪助手（Intern Salary & Attendance Tracker）
+# 💰 薪动打卡（Intern Salary & Attendance Tracker）
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-10b981.svg)](./LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%3E%3D18.0-2563eb.svg)](https://nodejs.org/)
@@ -17,7 +17,7 @@
 你只需要打开支持本地操作的 AI 助手（如 **豆包电脑版、Trae、Cursor、Claude Code、Codex、OpenClaw** 等），直接复制发送下面这句话即可全自动装好并配置成你的工资标准：
 
 ```text
-请读取 https://github.com/litao310294-cyber/intern-salary-tracker 及其中的 AGENTS.md 文档，帮我在电脑上一键下载、编译并配置好「考勤算薪助手」，生成桌面快捷方式并启动。我的配置是：每天实习工资 200 元，上班时间 09:00-18:00，每月 25 号开始算薪，5 号发工资，上班日默认早餐 10 元、午餐 20 元、晚餐 15 元、交通费 6 元。
+请读取 https://github.com/litao310294-cyber/intern-salary-tracker 及其中的 AGENTS.md 文档，帮我在电脑上一键下载、编译并配置好「薪动打卡」，生成桌面快捷方式并启动。我的配置是：每天实习工资 200 元，上班时间 09:00-18:00，每月 25 号开始算薪，5 号发工资，上班日默认早餐 10 元、午餐 20 元、晚餐 15 元、交通费 6 元。
 ```
 *(把上面最后一句里的数字改成你自己的日薪和时间，AI 就会自动帮你把配置文件写好并直接弹窗启动！)*
 
@@ -31,9 +31,10 @@
 
 ## ✨ 核心功能亮点
 
-### 1. 📌 类输入法级「无边框置顶按秒跳钱悬浮小胶囊」
+### 1. 📌 AI 娘桌宠 + 无边框置顶按秒跳钱悬浮条
+* **7 位 AI 娘 Q 版桌宠一键切换**：内置 **DeepSeek（大肥鱼）**、**ChatGPT（龙娘）**、**Claude（学者娘）**、**Gemini（星星猫娘）**、**Kimi（月亮少女）**、**Qwen（折扇少女）**、**GLM（狐狸女仆）**，支持随打卡状态切换动作、空闲左右散步、点击招手/跳跃互动，也支持自定义上传任意透明 GIF/PNG。
 * **原生无边框圆角悬浮条**：基于 Windows 原生 WPF 构建，无系统白框标题栏、永远置顶在所有办公软件最上层，按住鼠标左键可随意拖拽到屏幕任意角落（自动记忆坐标）。
-* **按秒丝滑涨钱 + 饭钱回本里程碑**：根据你设定的 **每日实习日薪** 与 **上下班时间**（如 `09:00 - 18:00`），实时跳动计算当前已赚金额；赚够当日固定餐交成本（如 `¥51`）瞬间变金提示：**`🔥 餐交已回本 · 纯赚 +¥...`**！
+* **打卡驱动 · 请假半天精准同步**：**打卡后才开始计算跳钱**——休息/请假未打卡时严格保持 `¥0` 不空跳；只打上午半天仅在前半程跳满半天工资即封顶，只打下午半天在后半程起跳，全天打卡全程匀速跳至日薪，赚够当日固定餐交成本（如 `¥51`）瞬间变金提示：**`🔥 餐交已回本 · 纯赚 +¥...`**！
 * **双击无缝展开**：双击悬浮小胶囊（或点击胶囊上的 `📅` 图标），立即展开完整考勤算薪日历。
 
 ### 2. 💼 灵活自由的实习日薪与周期规则
@@ -65,7 +66,7 @@
 
 ### 方式一：Windows 桌面版（推荐）
 1. 下载或克隆本仓库到本地目录（如 `D:\考勤算薪助手`）。
-2. 双击运行 **`考勤算薪助手.exe`** 直接打开主程序！（若需重新编译 `.exe`，双击运行一次 **`build.cmd`** 即可调用系统自带 `.NET Framework` 编译器 1 秒生成，无需安装 Visual Studio）。
+2. 双击运行 **`薪动打卡.exe`** 直接打开主程序！（若需重新编译 `.exe`，双击运行一次 **`build.cmd`** 即可调用系统自带 `.NET Framework` 编译器 1 秒生成，无需安装 Visual Studio）。
 3. 双击 **`发送快捷方式到桌面.cmd`** 可在桌面创建快捷图标；双击 **`启动桌面悬浮条.cmd`** 可直接开启桌面置顶跳钱小胶囊。
 
 ### 方式二：跨平台命令行启动（Windows / macOS / Linux）
@@ -94,15 +95,16 @@ npm start
 ```text
 ├── AGENTS.md                # 供豆包/Trae/Cursor等 AI Agent 读取的全自动一键部署与配置协议
 ├── README.md                # 项目说明文档
-├── LICENSE                  # MIT 开源许可证
-├── 考勤算薪助手.exe          # Windows 原生桌面启动器 & 无边框置顶悬浮小胶囊
+├── NOTICE.md                # 7 位 AI 娘桌宠美术署名与非商业使用说明
+├── LICENSE                  # MIT 开源许可证（仅覆盖软件代码）
+├── 薪动打卡.exe             # Windows 原生桌面启动器 & AI 桌宠置顶悬浮条
 ├── server.js                # 零依赖本地数据存储与自动快照备份服务
 ├── build.cmd                # 一键生成图标并编译 Windows 可执行程序脚本
-├── 启动桌面悬浮条.cmd       # 直接启动桌面置顶按秒跳钱小胶囊
+├── 启动桌面悬浮条.cmd       # 直接启动桌面置顶 AI 桌宠跳钱条
 ├── 发送快捷方式到桌面.cmd   # 在电脑桌面创建快捷方式
 ├── data.example.json        # 数据文件结构示例（真实个人数据存放在本地 data/ 目录并已由 .gitignore 严格忽略）
 ├── launcher/
-│   ├── Program.cs           # C# 原生启动器 + WPF 无边框置顶悬浮胶囊源码
+│   ├── Program.cs           # C# 原生启动器 + WPF 无边框置顶 AI 桌宠悬浮条源码
 │   ├── make-icon.js         # 纯 Node 生成高清透明圆角图标脚本
 │   ├── build.ps1            # 编译构建脚本
 │   └── create-shortcut.ps1  # 桌面快捷方式生成脚本
@@ -110,11 +112,13 @@ npm start
     ├── index.html           # 桌面主界面结构与弹窗向导
     ├── styles.css           # 界面样式表
     ├── calendar.js          # 中式周一排布、农历转换、法定节假日调休与计薪周期引擎
-    └── app.js               # 打卡联动、按秒跳钱计算、双保险同步与导出逻辑
+    ├── app.js               # 打卡联动、按秒跳钱计算、7角色桌宠与双保险同步逻辑
+    └── pets/                # 7 位 AI 娘 Q 版透明 PNG 精灵图（192×208 帧网格）
 ```
 
 ---
 
-## 📄 开源协议
+## 📄 开源协议与素材署名
 
-本项目基于 [MIT License](./LICENSE) 协议开源，欢迎自由使用、Star ⭐、Fork 或提交 PR 共同完善！
+* **软件代码**：基于 [MIT License](./LICENSE) 协议开源，欢迎自由使用、Star ⭐、Fork 或提交 PR。
+* **桌宠美术素材（非 MIT，仅限非商业用途）**：内置 `public/pets/` 中的 7 位 AI 娘（DeepSeek、ChatGPT、Claude、Gemini、Kimi、Qwen、GLM）Q 版桌宠动画来自 [savanna0425/llm-pet](https://github.com/savanna0425/llm-pet)，原形象创作者为 **[ZipZipPipe](https://space.bilibili.com/4168597)**（其中 DeepSeek 鲸鱼娘基于 **上善** 的原作设定，遵循 **CC BY-NC-SA 4.0**）。详见 [NOTICE.md](./NOTICE.md)。

@@ -9,7 +9,7 @@ const DATA_DIR = path.join(APP_ROOT, 'data');
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const DATA_FILE = path.join(DATA_DIR, 'records.json');
 const RUNTIME_FILE = path.join(DATA_DIR, '.runtime.json');
-const EXE_FILE = path.join(APP_ROOT, '考勤算薪助手.exe');
+const EXE_FILE = path.join(APP_ROOT, '薪动打卡.exe');
 
 const PREFERRED_PORT = parseInt(process.env.PORT || '17525', 10);
 const IS_DAEMON = process.argv.includes('--daemon');
@@ -31,6 +31,20 @@ const DEFAULT_STATE = {
     goalEnabled: true,
     goalTitle: '攒钱小目标',
     goalTarget: 5000,
+    skin: 'deepseek',
+    showSpeechBubble: true,
+    petWalkEnabled: true,
+    mascotSlots: {
+      all: '',
+      sleep: '',
+      work: '',
+      rich: ''
+    },
+    customQuotes: {
+      sleep: '',
+      work: '',
+      rich: ''
+    },
     onboardingCompleted: false
   },
   records: {}
@@ -200,6 +214,14 @@ function sanitizeTimezoneMode(val, fallback = 'UTC+8') {
   return fallback;
 }
 
+function sanitizeSkin(val, fallback = 'deepseek') {
+  const s = String(val || '').trim().toLowerCase();
+  const legacyMap = { whale: 'deepseek', cat: 'gemini', capy: 'claude', pixel: 'chatgpt', gpt: 'chatgpt' };
+  const mapped = legacyMap[s] || s;
+  if (['deepseek', 'chatgpt', 'claude', 'gemini', 'kimi', 'qwen', 'glm', 'custom'].includes(mapped)) return mapped;
+  return fallback;
+}
+
 function mergeSettings(body) {
   const prev = appState.settings;
   const fullDayWage = Math.max(0, sanitizeNumber(body.fullDayWage ?? prev.fullDayWage, prev.fullDayWage));
@@ -207,6 +229,11 @@ function mergeSettings(body) {
   const halfDayWage = autoHalfWage
     ? Math.round((fullDayWage / 2) * 100) / 100
     : Math.max(0, sanitizeNumber(body.halfDayWage ?? prev.halfDayWage, prev.halfDayWage));
+
+  const prevSlots = (prev.mascotSlots && typeof prev.mascotSlots === 'object') ? prev.mascotSlots : {};
+  const inSlots = (body.mascotSlots && typeof body.mascotSlots === 'object') ? body.mascotSlots : {};
+  const prevQuotes = (prev.customQuotes && typeof prev.customQuotes === 'object') ? prev.customQuotes : {};
+  const inQuotes = (body.customQuotes && typeof body.customQuotes === 'object') ? body.customQuotes : {};
 
   appState.settings = {
     ...prev,
@@ -225,6 +252,20 @@ function mergeSettings(body) {
     goalEnabled: typeof body.goalEnabled === 'boolean' ? body.goalEnabled : Boolean(prev.goalEnabled),
     goalTitle: String(body.goalTitle ?? prev.goalTitle ?? '攒钱小目标').trim().slice(0, 40) || '攒钱小目标',
     goalTarget: Math.max(1, sanitizeNumber(body.goalTarget ?? prev.goalTarget, prev.goalTarget || 5000)),
+    skin: sanitizeSkin(body.skin, sanitizeSkin(prev.skin, 'deepseek')),
+    showSpeechBubble: typeof body.showSpeechBubble === 'boolean' ? body.showSpeechBubble : (prev.showSpeechBubble !== false),
+    petWalkEnabled: typeof body.petWalkEnabled === 'boolean' ? body.petWalkEnabled : (prev.petWalkEnabled !== false),
+    mascotSlots: {
+      all: String(inSlots.all ?? prevSlots.all ?? '').trim().slice(0, 80),
+      sleep: String(inSlots.sleep ?? prevSlots.sleep ?? '').trim().slice(0, 80),
+      work: String(inSlots.work ?? prevSlots.work ?? '').trim().slice(0, 80),
+      rich: String(inSlots.rich ?? prevSlots.rich ?? '').trim().slice(0, 80)
+    },
+    customQuotes: {
+      sleep: String(inQuotes.sleep ?? prevQuotes.sleep ?? '').trim().slice(0, 80),
+      work: String(inQuotes.work ?? prevQuotes.work ?? '').trim().slice(0, 80),
+      rich: String(inQuotes.rich ?? prevQuotes.rich ?? '').trim().slice(0, 80)
+    },
     onboardingCompleted: typeof body.onboardingCompleted === 'boolean' ? body.onboardingCompleted : Boolean(prev.onboardingCompleted)
   };
 }
@@ -243,7 +284,7 @@ function readJsonBody(req) {
     let raw = '';
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 5 * 1024 * 1024) {
+      if (raw.length > 16 * 1024 * 1024) {
         reject(new Error('Payload too large'));
         req.destroy();
       }
@@ -267,7 +308,11 @@ const MIME_TYPES = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
-  '.png': 'image/png'
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg'
 };
 
 const sseClients = new Set();
@@ -341,11 +386,41 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+function scanTemplateMascots() {
+  const map = {};
+  // 1. 扫描 7 位 AI 娘完整精灵图 (public/pets/<char>/spritesheet.png)
+  const petsDir = path.join(PUBLIC_DIR, 'pets');
+  if (fs.existsSync(petsDir)) {
+    try {
+      for (const charName of ['deepseek', 'chatgpt', 'claude', 'gemini', 'kimi', 'qwen', 'glm']) {
+        const sheet = path.join(petsDir, charName, 'spritesheet.png');
+        if (fs.existsSync(sheet)) {
+          map[`pet_${charName}`] = `/pets/${charName}/spritesheet.png`;
+        }
+      }
+    } catch (_) {}
+  }
+  // 2. 兼容单图/GIF模板 (public/mascots/)
+  const dir = path.join(PUBLIC_DIR, 'mascots');
+  if (fs.existsSync(dir)) {
+    try {
+      for (const f of fs.readdirSync(dir)) {
+        const m = /^(deepseek|chatgpt|claude|gemini|kimi|qwen|glm|whale|cat|capy|pixel)_(all|sleep|work|rich)\.(gif|png|webp|jpg)$/i.exec(f);
+        if (m) {
+          map[`${m[1].toLowerCase()}_${m[2].toLowerCase()}`] = `/mascots/${f}`;
+        }
+      }
+    } catch (_) {}
+  }
+  return map;
+}
+
     if (pathname === '/api/state' && req.method === 'GET') {
       appState = loadState();
       return sendJson(res, 200, {
         settings: appState.settings,
         records: appState.records,
+        templateMascots: scanTemplateMascots(),
         dataDir: DATA_DIR,
         dataFile: DATA_FILE,
         platform: process.platform,
@@ -418,6 +493,75 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, settings: appState.settings });
     }
 
+    // 上传或清除某个动作槽位的自定义人偶图（slot: 'all' | 'sleep' | 'work' | 'rich'）
+    if (pathname === '/api/upload-mascot' && req.method === 'POST') {
+      const body = await readJsonBody(req);
+      const slot = ['all', 'sleep', 'work', 'rich'].includes(body.slot) ? body.slot : 'all';
+      ensureDirectories();
+
+      const curSlots = { ...(appState.settings.mascotSlots || { all: '', sleep: '', work: '', rich: '' }) };
+
+      if (body.clear === true) {
+        for (const oldExt of ['gif', 'png', 'webp', 'jpg']) {
+          const oldPath = path.join(DATA_DIR, `mascot_${slot}.${oldExt}`);
+          if (fs.existsSync(oldPath)) {
+            try { fs.unlinkSync(oldPath); } catch (_) {}
+          }
+        }
+        curSlots[slot] = '';
+        mergeSettings({ mascotSlots: curSlots });
+        saveState(appState);
+        return sendJson(res, 200, { ok: true, settings: appState.settings });
+      }
+
+      const dataUrl = String(body.dataUrl || '');
+      const m = /^data:image\/(gif|png|webp|jpeg|jpg);base64,([A-Za-z0-9+/=]+)$/i.exec(dataUrl);
+      if (!m) {
+        return sendJson(res, 400, { error: '请上传 GIF、PNG、JPG 或 WebP 格式的图片' });
+      }
+      let ext = m[1].toLowerCase();
+      if (ext === 'jpeg') ext = 'jpg';
+      const buf = Buffer.from(m[2], 'base64');
+      if (buf.length > 10 * 1024 * 1024) {
+        return sendJson(res, 400, { error: '单张动图大小请控制在 10MB 以内' });
+      }
+
+      const targetName = `mascot_${slot}.${ext}`;
+      for (const oldExt of ['gif', 'png', 'webp', 'jpg']) {
+        const oldPath = path.join(DATA_DIR, `mascot_${slot}.${oldExt}`);
+        if (oldExt !== ext && fs.existsSync(oldPath)) {
+          try { fs.unlinkSync(oldPath); } catch (_) {}
+        }
+      }
+      fs.writeFileSync(path.join(DATA_DIR, targetName), buf);
+      curSlots[slot] = targetName;
+      mergeSettings({ mascotSlots: curSlots });
+      saveState(appState);
+      return sendJson(res, 200, { ok: true, settings: appState.settings });
+    }
+
+    // 读取本地自定义上传的人偶动图或内置模板图
+    if (pathname === '/api/mascot-image' && req.method === 'GET') {
+      const slot = urlObj.searchParams.get('slot') || 'all';
+      if (!['all', 'sleep', 'work', 'rich'].includes(slot)) {
+        res.writeHead(400);
+        return res.end();
+      }
+      const slots = appState.settings.mascotSlots || {};
+      const fname = path.basename(String(slots[slot] || ''));
+      const fpath = path.join(DATA_DIR, fname);
+      if (!fname || !fs.existsSync(fpath)) {
+        res.writeHead(404);
+        return res.end();
+      }
+      const ext = path.extname(fname).toLowerCase();
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-cache'
+      });
+      return fs.createReadStream(fpath).pipe(res);
+    }
+
     if (pathname === '/api/launch-widget' && req.method === 'POST') {
       const body = await readJsonBody(req);
       if (process.platform === 'win32' && fs.existsSync(EXE_FILE)) {
@@ -470,7 +614,7 @@ const server = http.createServer(async (req, res) => {
     const safePath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
     const filePath = path.join(PUBLIC_DIR, safePath);
 
-    if (!filePath.startsWith(PUBLIC_DIR) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    if (!filePath.startsWith(PUBLIC_DIR + path.sep) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not Found');
     }
