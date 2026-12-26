@@ -1765,7 +1765,7 @@
     renderAll(false);
 
     // 新用户首次打开自动弹出 15 秒配置向导
-    if (!state.settings.onboardingCompleted && Object.keys(state.records).length === 0) {
+    if (!state.settings.onboardingCompleted && Object.keys(state.records).length === 0 && !(workspace && location.hash === '#ledger')) {
       openOnboardingModal();
     }
 

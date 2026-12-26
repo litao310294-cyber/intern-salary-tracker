@@ -344,7 +344,8 @@
     return cells;
   }
 
-  global.CalendarEngine = {
+  if (typeof module === 'object' && module.exports) module.exports = STATUTORY_SCHEDULE;
+  else global.CalendarEngine = {
     WEEKDAY_NAMES,
     WEEKDAY_SHORT,
     setTimezoneMode,
@@ -359,4 +360,4 @@
     getCycleRange,
     buildCalendarGrid
   };
-})(window);
+})(typeof window === 'undefined' ? {} : window);

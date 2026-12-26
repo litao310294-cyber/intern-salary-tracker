@@ -1779,6 +1779,49 @@ html.is-mobile-ui:has(#mobileApp dialog[open]) {
   font-weight: 700;
 }
 
+#mobileApp .m-payroll-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 16px;
+  background: var(--card);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-align: left;
+}
+
+#mobileApp .m-payroll-link > span {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+#mobileApp .m-payroll-link strong {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+#mobileApp .m-payroll-link small {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-payroll-link b {
+  font-size: 18px;
+  line-height: 1;
+  color: var(--muted);
+  font-weight: 600;
+}
+
 /* ==================== Toast ==================== */
 #mobileApp output.m-toast {
   position: fixed;

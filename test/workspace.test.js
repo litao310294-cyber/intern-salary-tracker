@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const http = require('node:http');
 const { once } = require('node:events');
 const { createTrial } = require('../multiuser');
 
@@ -56,6 +57,25 @@ async function fixture(t) {
   const home = c => path.join(dir, 'workspaces', c.user.id);
   return { dir, admin, invite, client, restart, home };
 }
+
+test('income book is isolated per account, persists and rejects stale writes from another device', async t => {
+  const { admin, invite, client, restart } = await fixture(t);
+  const mobile = await invite('mobileOwner');
+  const desktop = client();
+  await desktop.request('account/login', { username: 'mobileOwner', password: mobile.password });
+  const path = 'payroll?month=2026-12';
+  const payload = { action: 'job', revision: 0, date: '2026-12-07', name: 'demo-service', unit: '份', rate: 5500, quantity: 200 };
+  await client().request(path, undefined, 401);
+  assert.equal((await desktop.request(path)).expected, 0);
+  assert.equal((await mobile.request(path, payload)).expected, 11000);
+  await desktop.request(path, payload, 400);
+  assert.equal((await desktop.request(path)).expected, 11000);
+  assert.equal((await admin.request(path)).expected, 0);
+  await restart();
+  assert.equal((await mobile.request(path)).jobs.length, 1);
+  assert.equal((await mobile.request('workspace/export')).payroll.jobs[0].name, 'demo-service');
+  assert.doesNotMatch(JSON.stringify(await admin.request('workspace/export')), /demo-service/);
+});
 
 test('separate payroll settings, attendance, ledger, backups, memory, exports and restarts', async t => {
   const { admin, invite, restart, home } = await fixture(t);
@@ -131,4 +151,56 @@ test('no anonymous access, stale-tab writes, cross-origin POST, desktop control 
   await demo.request('account/logout', {});
   assert.ok(!fs.existsSync(home(demo)));
   assert.deepEqual((await admin.request('mail/status')).entries, []);
+});
+
+test('cloud HTTP origin requires opt-in, sets non-Secure cookie, enforces Host/Origin, and exposes /api/health', async t => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'salary-http-'));
+  const dir = path.join(base, 'trial');
+  const keyFile = path.join(base, 'key');
+  const origin = 'http://198.51.100.10:17525';
+  assert.throws(() => createTrial({ dir, keyFile, origin }), /HTTPS/);
+  const server = createTrial({ dir, keyFile, origin, allowInsecureHttp: true });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  t.after(async () => {
+    if (server.listening) await new Promise(done => server.close(done));
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+  const call = (method, route, headers = {}, body) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : JSON.stringify(body);
+    const req = http.request({
+      host: '127.0.0.1', port, method, path: route,
+      headers: { ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}), ...headers }
+    }, res => {
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { raw += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, json: JSON.parse(raw) }));
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+
+  const localHealth = await call('GET', '/api/health', { Host: '127.0.0.1:' + port });
+  assert.equal(localHealth.status, 200);
+  assert.deepEqual(localHealth.json, { status: 'ok', app: 'salary-tracker', multiuser: true });
+
+  const publicHealth = await call('GET', '/api/health', { Host: '198.51.100.10:17525' });
+  assert.equal(publicHealth.status, 200);
+  assert.deepEqual(publicHealth.json, { status: 'ok', app: 'salary-tracker', multiuser: true });
+
+  const wrongHost = await call('GET', '/api/account/me', { Host: '127.0.0.1:' + port });
+  assert.equal(wrongHost.status, 403);
+
+  const invite = fs.readFileSync(path.join(dir, 'bootstrap.txt'), 'utf8').trim();
+  const reg = await call('POST', '/api/account/register',
+    { Host: '198.51.100.10:17525', Origin: origin },
+    { username: 'cloudAdmin', password: 'sample-test-123', invite, remember: true });
+  assert.equal(reg.status, 200);
+  const setCookie = String(reg.headers['set-cookie']?.[0] || '');
+  assert.match(setCookie, /^salary_trial=/);
+  assert.doesNotMatch(setCookie, /^__Host-/);
+  assert.doesNotMatch(setCookie, /;\s*Secure\b/i);
 });

@@ -164,13 +164,14 @@
       <div><small>${user.guest ? '体验空间' : '我的工作区'}</small><h1>你好，${escape(user.username)}</h1>
       <p>${user.guest ? '体验数据最多保留 2 小时。请勿填写真实个人信息。退出后可使用邀请码注册。' : '工资设置、考勤和收支记录都归这个账号单独管理。'}</p></div>
       <div class="buttons"><a class="btn white" href="${attendance}">${icon('calendar')}考勤算薪</a>
+      <a class="btn glass" href="/payroll">收入簿</a>
       <a class="btn glass" href="${ledger}">${icon('wallet')}收支记账</a></div>
     </section>
     ${user.guest ? `<section class="panel"><h2>准备好使用自己的账号了？</h2>
       <p>体验记录不会转入正式账号。注册后即可绑定邮箱，设置个人记忆。</p>
       <div class="buttons">${button('endGuest', '退出体验并注册', 'primary')}</div></section>` : `
     <section class="panel"><h2>开始使用</h2>
-      ${step('calendar', '设置工资和上班时间', '打开考勤算薪，在设置中确认日薪、班次与发薪日。', attendance)}
+      ${step('calendar', '选择计薪方式', '设置月薪、日薪、按课时或按件收入，登记请假和到账。', '/payroll')}
       ${step('mail', '连接自己的 QQ 邮箱', '用招商银行一卡通的变动通知同步收支，可随时跳过。', '#mail')}
       ${step('wallet', '核对每一笔收支', '在账本里修改分类和备注，确认转入款项的来源。', ledger)}
     </section>
@@ -273,7 +274,8 @@
     return `<section class="panel"><div class="row"><div><h2>邀请好友</h2>
       <p>每个邀请码只能使用一次，7 天内有效。请私下发给受邀人。</p>
       ${['127.0.0.1','localhost'].includes(location.hostname) ? '<p class="hint">当前地址只在本机有效。好友远程加入需要能访问的 HTTPS 站点。</p>' : ''}</div>
-      ${button('invite', '生成邀请码', 'primary')}</div><div id="invitation" role="status"></div>
+      <div class="buttons">${button('invite', '生成邀请码', 'primary')}
+      ${button('inviteTen', '批量生成 10 个', 'outline')}</div></div><div id="invitation" role="status"></div>
     </section>
     <section class="panel"><h2>试用账号 · ${users.length}</h2>
       ${users.map(u => `<div class="row"><div><h3>${escape(u.username)}</h3><p>${u.disabled ? '已停用 · ' : ''}注册于 ${when(u.createdAt)}</p></div>
@@ -469,10 +471,14 @@
           setTimeout(() => URL.revokeObjectURL(link.href), 60000);
           return;
         }
+        case 'inviteTen':
         case 'invite': {
-          const result = await request(identity + 'invite', {});
+          if (byId('invitation')?.childElementCount && !confirm('请先保存本页已有的邀请码。继续生成后旧码仍有效，但无法再次查看。')) return;
+          const result = await request(identity + 'invite', { count: action === 'inviteTen' ? 10 : 1 });
           if (view === 'admin' && byId('invitation')) {
-            byId('invitation').innerHTML = codeBox(result.invite) + `<p>有效期至 ${when(result.expiresAt)}，离开本页后无法再次查看。</p>`;
+            const codes = result.invites || [result.invite];
+            byId('invitation').innerHTML = `<p>共 ${codes.length} 个，${when(result.expiresAt)} 到期。每人一个，请在离开页面前分别复制。</p>` +
+              codes.map(codeBox).join('');
           }
           return;
         }

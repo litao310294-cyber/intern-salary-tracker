@@ -304,7 +304,7 @@
 
     if (activeThemeSkin !== sk) {
       activeThemeSkin = sk;
-      bgArt.style.backgroundImage = 'radial-gradient(ellipse at top right, var(--accent), transparent 70%)';
+      bgArt.style.backgroundImage = `url('/pets/${sk}/wallpaper.jpg')`;
       bgArt.style.backgroundPosition = th.pos;
       bgVeil.style.background = th.veil;
       const meta = document.querySelector('meta[name="theme-color"]');
@@ -371,7 +371,7 @@
         </div>
         <div class="m-header-actions">
           <button type="button" class="m-avatar-btn" data-act="skinsheet" aria-label="切换角色与主题">
-            <span class="m-avatar-thumb" style="background-image:url('/pets/${sk}/spritesheet.png');background-size:800% auto;background-position:0 0"></span>
+            <span class="m-avatar-thumb" style="background-image:url('/pets/${sk}/wallpaper.jpg');background-position:${th.thumbPos}"></span>
             <span>换角色</span>
           </button>
           <button type="button" class="m-icon-btn${attendance.privacy ? ' active' : ''}" data-act="privacy" aria-label="${attendance.privacy ? '显示金额' : '隐藏金额'}">${eyeIcon}</button>
@@ -1130,7 +1130,7 @@
       ${SKIN_ORDER.map(sk => {
         const th = SKIN_THEMES[sk];
         return `<button type="button" class="m-skin-card${sk === cur ? ' active' : ''}" data-act="skin" data-val="${sk}">
-          <span class="m-skin-thumb" style="background-image:url('/pets/${sk}/spritesheet.png');background-size:800% auto;background-position:0 0"></span>
+          <span class="m-skin-thumb" style="background-image:url('/pets/${sk}/wallpaper.jpg');background-position:${th.thumbPos}"></span>
           <span class="m-skin-info">
             <span class="m-skin-name">${esc(th.name)}</span>
             <span class="m-skin-tag"><i class="m-skin-dot" style="background:${th.accent}"></i>${esc(th.tag)}</span>
@@ -1155,11 +1155,12 @@
     return `
       ${window.salaryWorkspace ? `<div class="m-section-label">个人工作区</div>
         <div class="m-list-card">${row('account', window.salaryWorkspace.guest ? '体验账号' : '我的账号', '管理', window.salaryWorkspace.guest ? '退出体验并注册' : '登录与安全、记忆、导出和退出登录')}</div>` : ''}
-      <div class="m-section-label">角色与联动配色</div>
+      <div class="m-section-label">角色壁纸与联动配色</div>
       <div class="m-list-card">${skinGridHtml(false)}</div>
 
       <div class="m-section-label">薪资与周期</div>
       <div class="m-list-card">
+        ${window.salaryWorkspace ? row('payroll', '收入簿', '查看', '月薪请假 · 课时计件 · 收款核对') : ''}
         ${row('settings', '日薪与计薪规则', wagePlain(settings.fullDayWage) + '/天', `${settings.workStartTime}–${settings.workEndTime} · ${settings.cycleStartDay}日起算 · ${settings.payday}日发薪`)}
       </div>
 
@@ -1199,6 +1200,9 @@
 
     const prevScroll = find('.filters')?.scrollLeft;
     area.innerHTML = [ledger, workplace, profile][tab]();
+    if (window.salaryWorkspace && tab !== 2) {
+      area.insertAdjacentHTML('afterbegin', '<button type="button" class="m-payroll-link" data-act="payroll"><span><strong>收入簿</strong><small>月薪请假 · 课时计件 · 核对到账</small></span><b>›</b></button>');
+    }
     if (prevScroll && find('.filters')) find('.filters').scrollLeft = prevScroll;
 
     clearInterval(frameTimer);
@@ -1675,6 +1679,7 @@
         case 'json': return attendance.exportAllBackupJSON();
         case 'desktop': return switchView('desktop');
         case 'account': return location.assign('/account');
+        case 'payroll': return location.assign(attendance.privacy ? '/payroll?private=1' : '/payroll');
         case 'logout': await api('auth/logout', {}); return location.replace('/login');
       }
       render();
@@ -1702,9 +1707,6 @@
     attendance.ready.then(async () => {
       render();
       await refresh(true);
-      if (active && window.salaryWorkspace && tab === 1 && !attendance.settings.onboardingCompleted && !sheet.open) {
-        settingsSheet();
-      }
     }).catch(error => notify(error.message));
   }
 

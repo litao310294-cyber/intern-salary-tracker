@@ -32,7 +32,16 @@
     if (!document.hidden) request('/api/mail/pet', { headers: { 'X-Salary-Mail': '1' } }).catch(() => {});
   });
   document.addEventListener('DOMContentLoaded', () => {
+    if (location.pathname === '/payroll') return;
     const el = id => document.getElementById(id);
+    const pay = document.createElement('a');
+    pay.href = '/payroll';
+    pay.textContent = '收入簿';
+    pay.onclick = () => { pay.href = window.Attendance?.privacy ? '/payroll?private=1' : '/payroll'; };
+    document.querySelector('.app-nav nav').append(pay);
+    const choice = pay.cloneNode();
+    choice.textContent = '拿月薪、按课时或按件计酬？到收入簿设置 →';
+    document.querySelector('#onboardingModal p').after(choice);
     const entry = document.createElement('a');
     entry.href = '/account';
     entry.textContent = guest ? '体验账号 · 退出' : '我的账号';

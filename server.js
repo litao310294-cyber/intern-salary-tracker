@@ -829,6 +829,10 @@ if (hosted) {
   void bank.run('restore');
   return {
     handle,
+    payrollInputs() {
+      const { settings, records } = loadState();
+      return { settings, records, entries: bank.status().entries || [] };
+    },
     snapshot() {
       return { ...loadState(), ledger: bank.exportLedger() };
     },

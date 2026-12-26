@@ -46,6 +46,7 @@ const errors = {
 
 const hostedErrors = {
   ...errors,
+  BUSY: '邮箱同步排队繁忙，请稍后重试。',
   STORAGE: '无法读取或保存个人账本，请稍后重试。',
   VAULT: '授权码加密失败，未保存连接，请重试。',
   RESTORE: '无法恢复当前工作区的邮箱连接。请清除登录后重新绑定。'
@@ -116,6 +117,7 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
   const messages = hosted ? hostedErrors : errors;
   const controller = new AbortController();
   const { signal } = controller;
+  const schedule = hosted ? require('../multi/mail-scheduler') : task => task();
   const envManaged = Boolean(env.CMB_MAIL_ACCOUNT?.trim() && env.CMB_MAIL_AUTH_CODE?.trim());
   const webLoginDisabled = guest || envManaged || ['1', 'true'].includes(env.CMB_MAIL_DISABLE_WEB_LOGIN);
   const file = path.join(dir, 'connection.bin');
@@ -255,10 +257,10 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
     if (action === 'test') {
       busy = true;
       try {
-        await probe(credentials(body.email, body.code), signal);
+        await schedule(() => probe(credentials(body.email, body.code), signal), signal);
         return signal.aborted ? { error: messages.CLOSED } : { tested: true };
       } catch (error) {
-        return { error: error instanceof MailError && messages[error.message] || messages.NETWORK };
+        return { error: signal.aborted ? messages.CLOSED : error instanceof MailError && messages[error.message] || messages.NETWORK };
       } finally {
         busy = false;
       }
@@ -331,7 +333,9 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
           revision++;
         }
         // The IMAP reader returns bank data only. Keep preferences per mailbox.
-        const result = { ...ledger, ...await sync(candidate, ledger, undefined, undefined, signal) };
+        const result = { ...ledger, ...await schedule(
+          () => sync(candidate, ledger, undefined, undefined, signal), signal,
+          action === 'restore' || action === 'scheduled') };
         if (signal.aborted) return { error: messages.CLOSED };
         fs.mkdirSync(dir, { recursive: true });
         write(filename, JSON.stringify(result));
@@ -357,13 +361,13 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
         revision++;
       }
     } catch (error) {
-      problem = error instanceof MailError ? error.message : 'STORAGE';
+      problem = signal.aborted ? 'CLOSED' : error instanceof MailError ? error.message : 'STORAGE';
     } finally {
       busy = false;
       if (!signal.aborted && account && problem !== 'AUTH') {
         const delay = !problem && book?.remaining ? 4000 : interval;
         next = Date.now() + delay;
-        timer = setTimeout(() => run('sync'), delay);
+        timer = setTimeout(() => run('scheduled'), delay);
         timer.unref();
       }
     }

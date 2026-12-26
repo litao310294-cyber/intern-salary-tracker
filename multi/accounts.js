@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
+const { createQueue } = require('./work-queue');
 const { randomUUID, randomBytes, createHash, timingSafeEqual, scrypt } = require('node:crypto');
 const derive = require('node:util').promisify(scrypt);
 const HOUR = 3_600_000;
@@ -139,14 +140,13 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       counters.set(key, entry = { count: 0, until: now + ms });
     }
     check(++entry.count <= max, 429, '操作频繁，请稍后重试');
+    return entry;
   }
-  let pending = 0;
+  // Keep one libuv thread free. A burst of logins should wait instead of starting
+  // hundreds of memory-intensive scrypt jobs or getting a 429 after three users.
+  const scheduleAuth = createQueue(3, 128);
   async function hash(password, salt) {
-    check(pending < 3, 429, '登录繁忙，请稍后重试');
-    pending++;
-    try {
-      return await derive(password, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 48 * 1024 * 1024 });
-    } finally { pending--; }
+    return derive(password, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 48 * 1024 * 1024 });
   }
 
   function sessionToken(req) {
@@ -250,16 +250,35 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
     const get = ['me', 'devices', 'admin'].includes(action);
     check(req.method === (get ? 'GET' : 'POST'), 405, '请求方法错误');
     const body = get ? null : await jsonBody(req);
+    if (['register', 'login', 'reset', 'password', 'delete'].includes(action)) {
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      res.once('close', cancel);
+      try {
+        return await scheduleAuth(async () => {
+          // Many valid users may share the reverse proxy address. Charge the
+          // shared limit for failures and in-flight checks, not successful logins.
+          const bucket = limit('auth:' + getClientAddress(req), 60);
+          const result = await execute(req, res, action, body);
+          bucket.count--;
+          return result;
+        }, { signal: controller.signal, timeout: 25000,
+          busy: () => new InputError(429, '登录排队已满或超时，请稍后重试') });
+      } finally { res.off('close', cancel); }
+    }
+    return execute(req, res, action, body);
+  }
+  async function execute(req, res, action, body) {
     const session = findSession(req);
     const user = session?.user;
     const ip = getClientAddress(req);
     if (action === 'me') return { user: user || null, bootstrap: needsAdmin() };
     if (['register', 'login', 'guest', 'reset'].includes(action)) {
       check(!user, 409, '请先退出当前账号');
-      limit('auth:' + ip, 60);
       if (action === 'register') return register(req, res, body);
       if (action === 'reset') return changePassword(req, res, body);
       if (action === 'guest') {
+        limit('auth:' + ip, 60);
         limit('guest:' + ip, 6, 10 * 60_000);
         sweep();
         check(query('SELECT COUNT(*) AS n FROM users WHERE guest').get().n < 16, 429, '体验名额已满，请稍后重试');
@@ -320,11 +339,17 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       return { users: users.map(u => ({ ...u, disabled: !!u.disabled })), feedback };
     }
     if (action === 'invite') {
+      const count = body.count ?? 1;
+      check(count === 1 || count === 10, 400, '请选择生成 1 个或 10 个邀请码');
       limit('invite:' + user.id, 30);
-      const invite = code();
+      if (count === 10) limit('batch-invite:' + user.id, 10);
       const expiresAt = Date.now() + 7 * DAY;
-      query("INSERT INTO invites VALUES (?,'user',?)").run(digest('invite', invite), expiresAt);
-      return { invite, expiresAt };
+      const invites = Array.from({ length: count }, code);
+      transaction(() => {
+        const insert = query("INSERT INTO invites VALUES (?,'user',?)");
+        for (const invite of invites) insert.run(digest('invite', invite), expiresAt);
+      });
+      return count === 1 ? { invite: invites[0], expiresAt } : { invites, expiresAt };
     }
     if (action === 'disable') {
       const id = text(body.id);

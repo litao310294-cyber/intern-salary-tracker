@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#075f51">
+<title>收入簿 · 薪动打卡</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/payroll.css">
+<script defer src="/payroll.js"></script>
+</head>
+<body>
+<div class="p-bg-stage" aria-hidden="true"><div class="p-bg-art"></div><div class="p-bg-veil"></div></div>
+<header><nav>
+<a class="logo" href="/account"><i>¥</i>薪动打卡</a>
+<a href="/?tab=0#ledger">看账</a><a href="/?tab=1#attendance">日薪打卡</a>
+<button id="privacy">隐藏</button>
+</nav></header>
+<main>
+<div id="guest" hidden>体验账号 · 仅用虚构数据，退出后清除</div>
+<div class="line heading"><h1>收入簿</h1>
+<div class="switch"><button id="prev" aria-label="上月">‹</button><button id="period" title="回到本月">本月</button><button id="next" aria-label="下月">›</button></div></div>
+<p id="notice" role="status"></p>
+<div id="content" hidden></div>
+<div id="guard" hidden>隐私模式已开启，点击右上角恢复显示。</div>
+<button class="quiet" id="reload">刷新数据</button>
+</main>
+<dialog id="modal"><form id="editor">
+<div class="line"><h2 id="title"></h2><button type="button" class="quiet" id="close">取消</button></div>
+<div id="fields"></div>
+<p id="error" role="alert"></p>
+<button class="primary" id="save" type="submit">确认保存</button>
+</form></dialog>
+</body></html>
