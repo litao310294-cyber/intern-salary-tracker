@@ -1,0 +1,222 @@
+#bankView {
+  width: min(1380px, 96%);
+  margin: auto;
+  user-select: text;
+  color-scheme: light;
+  --ink: #173132;
+  --muted: #627776;
+  --green: #07775b;
+  --line: #e1eae7;
+  --soft: #e5f6ef;
+  font: 14px/1.6 "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+#bankView * { box-sizing: border-box; }
+#bankView [hidden] { display: none !important; }
+#bankView h1, #bankView h2, #bankView h3, #bankView p { margin: 0; }
+#bankView h1 { font-size: 27px; letter-spacing: -.03em; }
+#bankView h2 { font-size: 17px; }
+#bankView h3 { font-size: 15px; }
+#bankView p, #bankView small, #bankView footer, #bankView #checked { font-size: 13px; color: var(--muted); }
+#bankView small, #bankView footer { font-size: 12px; }
+#bankView svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+#bankView a { text-decoration: none; color: var(--muted); }
+#bankView button, #bankView input { font: inherit; border-radius: 9px; }
+#bankView button, #bankView summary { cursor: pointer; }
+#bankView button, #bankView .brand, #bankView .actions, #bankView .rules h3, #bankView .remember, #bankView .overview h2 { display: flex; align-items: center; gap: 8px; }
+#bankView button { justify-content: center; font-weight: 600; border: none; background: transparent; padding: 9px 16px; color: var(--green); }
+#bankView button:disabled { cursor: default; opacity: .55; }
+#bankView button:focus-visible, #bankView input:focus-visible, #bankView a:focus-visible, #bankView summary:focus-visible { outline: 3px solid #74ceb9; outline-offset: 2px; }
+#bankView .primary { color: white; background: var(--green); }
+#bankView .primary:hover:enabled { background: #045641; }
+#bankView .subtle { padding: 7px 10px; color: var(--muted); font-size: 13px; }
+#bankView .subtle:hover:enabled { background: #f0f5f4; }
+#bankView .frame { width: min(1176px, 94%); margin: auto; }
+#bankView .heading, #bankView .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+#bankView .heading { margin: 18px 0 12px; }
+#bankView .actions { gap: 14px; }
+#bankView #error { color: #993a17; background: #fff0e6; padding: 12px 18px; border-radius: 12px; margin-bottom: 15px; }
+#bankView .overview, #bankView .content { display: grid; gap: 18px; grid-template-columns: 1.18fr repeat(3, 1fr); }
+#bankView section, #bankView aside { border: 1px solid var(--line); border-radius: 17px; background: white; box-shadow: 0 3px 8px #193c3204; min-width: 0; }
+#bankView .overview section { padding: 19px 24px; }
+#bankView .overview h2 { font-size: 14px; font-weight: 550; height: 24px; }
+#bankView .overview strong { font: 650 clamp(23px, 2.6vw, 32px)/1.5 "Segoe UI", sans-serif; display: block; margin: 4px 0; overflow-wrap: anywhere; }
+#bankView .balance { position: relative; overflow: hidden; background: linear-gradient(120deg, #054740, #097860); color: white; border: none; }
+#bankView .balance small { color: #c0e8dc; }
+#bankView .art { width: 65%; height: 100%; position: absolute; bottom: 0; right: -8%; stroke: #b7fae336; stroke-width: 1; pointer-events: none; }
+#bankView i { font: bold 17px/24px "Segoe UI", sans-serif; text-align: center; width: 24px; border-radius: 8px; }
+#bankView .in, #bankView .badge.on { color: var(--green); background: var(--soft); }
+#bankView .out { color: #ab5922; background: #fff1e5; }
+#bankView .content { margin: 18px 0 40px; grid-template-columns: 274px minmax(0, 1fr); align-items: start; }
+#bankView aside { padding: 23px; }
+#bankView .badge { font-size: 12px; color: var(--muted); background: #eff3f2; padding: 3px 10px; border-radius: 30px; }
+#bankView label { font-size: 13px; display: block; margin: 15px 0 6px; font-weight: 550; }
+#bankView input:not([type=checkbox]) { padding: 10px 12px; width: 100%; border: 1px solid #d2dfdc; color: var(--ink); }
+#bankView input::placeholder { color: #869695; font-size: 13px; }
+#bankView summary { font-size: 12px; margin: 8px 0 4px; color: var(--green); }
+#bankView .remember { font-size: 12px; font-weight: normal; color: var(--muted); }
+#bankView input[type=checkbox] { width: 15px; height: 15px; margin: 0; accent-color: var(--green); }
+#bankView #connect, #bankView #disconnect { width: 100%; margin-top: 14px; }
+#bankView #disconnect { border: 1px solid var(--line); }
+#bankView #testMail { width: 100%; margin-top: 10px; border: 1px solid var(--line); }
+#bankView #mailSettings .rules a { display: block; color: var(--accent, #08745c); margin-top: 12px; }
+#bankView #mailTail { font-size: 14px; padding: 7px 10px; }
+#bankView #linked, #bankView .rules { margin-top: 20px; }
+#bankView .rules { padding-top: 17px; border-top: 1px solid var(--line); }
+#bankView .rules h3 { font-size: 13px; }
+#bankView .rules svg { color: var(--green); }
+#bankView .rules p, #bankView #linked p { margin: 7px 0; }
+#bankView .rules small { overflow-wrap: anywhere; }
+#bankView .ledger { display: flex; flex-direction: column; min-height: 420px; }
+#bankView .ledger .row { padding: 19px 22px; }
+#bankView .ledger small { font-weight: 400; }
+#bankView .filters { display: flex; background: #f0f4f3; padding: 3px; border-radius: 10px; }
+#bankView .filters button { color: var(--muted); font-size: 13px; padding: 4px 13px; font-weight: 500; }
+#bankView .filters button[aria-pressed=true] { background: white; color: var(--green); font-weight: bold; box-shadow: 0 1px 4px #163c3320; border-radius: 7px; }
+#bankView #empty { text-align: center; margin: auto; padding: 30px 18px 54px; }
+#bankView #empty svg { width: 96px; height: 80px; color: var(--green); }
+#bankView #empty h3 { margin: 12px 0 6px; font-size: 16px; }
+#bankView #transactions { overflow-x: auto; flex: 1; }
+#bankView table { width: 100%; border-spacing: 0; text-align: left; white-space: nowrap; }
+#bankView th, #bankView td { padding: 15px 16px; border-bottom: 1px solid var(--line); }
+#bankView th { font-size: 12px; font-weight: normal; color: var(--muted); background: #f7f9f8; padding-block: 10px; }
+#bankView td small { display: block; }
+#bankView td:nth-child(2) { white-space: normal; overflow-wrap: anywhere; min-width: 128px; }
+#bankView td:nth-last-child(-n+3), #bankView th:nth-last-child(-n+3) { text-align: right; }
+#bankView td:first-child, #bankView th:first-child { padding-left: 22px; }
+#bankView td:last-child, #bankView th:last-child { padding-right: 22px; }
+#bankView td:nth-child(4) { font-weight: 650; }
+#bankView tr[data-flow=in] td:nth-child(4), #bankView #last { color: var(--green); }
+#bankView .period { margin: 0 0 15px; }
+#bankView .period .filters { background: #e4ecea; }
+#bankView #bankDate { width: auto; padding: 5px 10px; min-width: 135px; }
+#bankView #periodLabel { color: var(--muted); font-size: 13px; margin-left: auto; }
+#bankView .purchases strong { color: #ae4e2e; }
+#bankView #categoryRows button { display: grid; width: 100%; grid-template-columns: 1fr auto; padding: 9px 7px; gap: 5px; font-size: 13px; color: var(--ink); text-align:left; }
+#bankView #categoryRows button:hover, #bankView #categoryRows button[aria-pressed=true] { background: var(--soft); }
+#bankView #categoryRows button span { font-weight: 500; }
+#bankView #categoryRows progress { grid-column: span 2; width: 100%; height: 5px; appearance: none; }
+#bankView progress::-webkit-progress-bar { background: #eaf1f1; border-radius: 5px; }
+#bankView progress::-webkit-progress-value { background: #1a9d7b; border-radius: 5px; }
+#bankView #categoryTip { font-size: 12px; margin-top: 12px; }
+#bankView #categories { border-bottom: 1px solid var(--line); margin: 0 0 18px; padding-bottom: 18px; }
+#bankView #mailSettings > summary { color: var(--ink); margin: 0; }
+#bankView #mailSettings > summary::after { content: "⌄"; font-size: 16px; }
+#bankView #mailSettings[open] > summary::after { content: "⌃"; }
+#bankView #mailSettings > summary h2 { margin-right: auto; }
+#bankView select { padding: 5px 6px; border-radius: 7px; background: #f7f9f8; color: var(--ink); border: 1px solid #dae6e2; font: inherit; cursor: pointer; }
+#bankView select[data-category=unknown] { background: #fff7ed; color: #8d4b17; }
+#bankView select + small { margin-top: 3px; }
+#bankView .filters { flex-wrap: wrap; }
+#bankView .filters button { padding: 5px 10px; }
+#bankView .ledger { min-height: 355px; }
+#bankView tr[data-flow=pending] td:nth-child(2) { color: #ac6223; }
+#bankView #more { margin: 12px auto; }
+#bankView footer { border-top: 1px solid var(--line); padding: 14px 22px; }
+#bankView #salarySummary { padding-bottom: 15px; margin-bottom: 15px; border-bottom: 1px solid var(--line); }
+#bankView #salaryAmount { display: block; color: var(--green); font-size: 23px; margin: 4px 0; overflow-wrap: anywhere; }
+#bankView #salaryHint { font-size: 12px; margin-bottom: 11px; }
+#bankView .salary-line { font-size: 13px; margin: 4px 0; }
+#bankView .salary-line.over, #bankView #reviewSpending { color: #a04519; }
+#bankView #reviewSpending { padding: 6px 0; font-size: 13px; }
+#bankView #sourcePrompt, #bankView #ledgerUpgrade {
+  display: flex; align-items: center; justify-content:space-between; gap: 12px;
+  background: #fff6e7; color: #854313; border-radius: 12px; padding: 12px 16px;
+}
+#bankView #sourcePrompt { margin: 16px 18px 0; }
+#bankView #sourcePrompt p { font-size: 12px; color: #896645; }
+#bankView #ledgerUpgrade { margin-bottom: 12px; }
+#bankView #reviewSources { color: #854313; border: 1px solid #edcc9d; padding: 6px 12px; white-space: nowrap; font-size: 13px; }
+#bankView #reviewSources:hover { background: white; }
+#bankView select[data-category=source] { background: #fff8eb; color: #874614; border-color: #f5dcba; }
+#bankView td .user-note { margin-top: 5px; color: #365653; white-space: pre-wrap; overflow-wrap: anywhere; }
+#bankView .edit-entry, #bankView .confirm-salary { margin-left: auto; font-size: 13px; padding: 3px 8px; }
+#bankView .confirm-salary { background: var(--soft); margin-bottom: 3px; }
+#bankView .edit-entry:hover, #bankView .confirm-salary:hover { background: #d5f0e5; }
+#bankView #entryDialog {
+  width: min(448px, 94vw); border: 0; border-radius: 18px; color: var(--ink);
+  margin: auto; box-shadow: 0 20px 60px #0d282a30; padding: 20px 24px; font: inherit;
+}
+#entryDialog::backdrop { background: #0c27284d; }
+#bankView #entryDialog h2 { font-size: 19px; }
+#bankView .original { margin: 14px 0; padding: 13px 15px; background: #f1f6f4; border-radius: 12px; }
+#bankView .original b { overflow-wrap: anywhere; flex: 1; }
+#bankView .original strong { font-size: 18px; }
+#bankView #editTip { font-size: 12px; margin-top: 6px; }
+#bankView #entryDialog select, #bankView #editNote { width: 100%; padding: 9px 10px; border-radius: 9px; border: 1px solid #d2dfdc; background: white; font: inherit; color: var(--ink); }
+#bankView #editNote { resize: vertical; display: block; }
+#bankView #editNote:focus-visible, #bankView select:focus-visible { outline: 3px solid #74ceb9; outline-offset: 2px; }
+#bankView #editError { color: #993a17; margin-top: 8px; }
+#bankView .editActions { margin-top: 18px; }
+#bankView #clearEdit { margin-right: auto; }
+#bankView #categoryPanel { margin-top: 16px; padding: 13px 18px 16px; }
+#bankView .category-title, #bankView #limitForm, #bankView #detailGrid { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#bankView #categoryInfo { color: var(--muted); font-size: 12px; margin-left: 4px; }
+#bankView #groupGrid { display: grid; grid-template-columns: repeat(7, minmax(0,1fr)); gap: 7px; margin-top: 10px; }
+#bankView #groupGrid button {
+  position: relative; gap: 3px; justify-content: space-between; flex-wrap: wrap; padding: 9px 10px;
+  font-size: 13px; font-weight: 500; background: #f5f8f7; color: #3a5352; border: 1px solid transparent;
+}
+#bankView #groupGrid small { color: #758786; font-size: 11px; overflow-wrap: anywhere; }
+#bankView #groupGrid .has-cost { font-weight: 650; color: #103c36; }
+#bankView #groupGrid .has-cost small { color: var(--green); font-weight: 600; font-size: 12px; }
+#bankView #groupGrid button:hover, #bankView #detailGrid button:hover { border-color: #8fcabc; }
+#bankView #groupGrid button[aria-pressed=true] { background: var(--green); color: white; }
+#bankView #groupGrid [aria-pressed=true] small { color: #e8fff7; }
+#bankView #showLarge, #bankView #detailGrid button { font-size: 12px; font-weight: 500; padding: 6px 10px; border: 1px solid var(--line); }
+#bankView #showLarge.has-large, #bankView .large-mark { background: #fff2df; color: #8d4206; border-color: #f8dab7; }
+#bankView .large-mark { width: max-content; border-radius: 5px; margin: 4px 0 0 auto; padding: 1px 6px; font-weight: 500; }
+#bankView #detailGrid, #bankView #limitForm { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+#bankView #detailGrid button { color: #465f5d; }
+#bankView #categoryPanel #detailGrid [aria-pressed=true], #bankView #allSpending[aria-pressed=true], #bankView #showLarge[aria-pressed=true] { background: var(--soft); color: #07634e; border-color: #7fc6b0; }
+#bankView #limitForm label { margin: 0; }
+#bankView #limitForm input { width: 126px; padding: 7px 10px; }
+#bankView #limitForm button { padding: 6px 12px; }
+#bankView .edit-choices { display: flex; gap: 10px; }
+#bankView .edit-choices > div { flex: 1; min-width: 0; }
+#bankView #merchantHint { display: block; margin-top: 6px; }
+#bankView .pick-group { font: inherit; background: #f1f7f5; color: #146452; padding: 5px 8px; white-space: normal; text-align: left; }
+#bankView .pick-group:hover { background: #e0f3ed; }
+#bankView .pick-group::after { content: '⌄'; }
+#bankView .pick-group[data-category=unknown] { background: #fff5e7; color: #914a0c; }
+#bankView .pick-group + small { margin-top: 4px; }
+#bankView #entryDialog { max-height: 94vh; overflow-y: auto; }
+#bankView #quickPicks { display:flex; gap:5px; flex-wrap:wrap; }
+#bankView #quickPicks button { padding:5px 8px; font-size:12px; background:#edf7f3; }
+#bankView #quickPicks button:hover { background:#cfebe1; }
+#bankView td[data-channel] { font-weight:600; }
+#bankView td[data-channel] small { font-weight:400; }
+#bankView td[data-channel="微信支付"] { color:#087854; }
+#bankView td[data-channel="支付宝"] { color:#1765b6; }
+@media (max-width: 1110px) {
+  #bankView #groupGrid button { flex-direction: column; align-items: start; padding: 6px 9px; }
+}
+@media (max-width: 730px) {
+  #bankView #groupGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #bankView #categoryPanel { padding: 10px; }
+}
+@media (max-width: 1150px) {
+  #bankView th, #bankView td { padding: 12px 8px; font-size: 12px; }
+  #bankView th:first-child, #bankView td:first-child { padding-left: 12px; }
+  #bankView th:last-child, #bankView td:last-child { padding-right: 12px; }
+  #bankView .content { grid-template-columns: 236px minmax(0, 1fr); }
+  #bankView aside { padding: 16px; }
+}
+@media (max-width: 920px) {
+#bankView .overview { grid-template-columns: 1fr 1fr; }
+#bankView .overview, #bankView .content { gap: 10px; }
+#bankView .overview section { padding: 16px; }
+#bankView .content { grid-template-columns: 1fr; }
+#bankView aside { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+#bankView #mailSettings { grid-column: 1/-1; }
+#bankView aside { padding: 16px; }
+}
+@media (max-width: 760px) {
+#bankView .content { grid-template-columns: 1fr; }
+#bankView .overview { grid-template-columns: 1fr 1fr; }
+#bankView .ledger .row { padding: 16px; }
+#bankView .actions { flex-wrap: wrap; }
+#bankView .heading { margin: 16px 0; }
+#bankView #sync { font-size: 13px; padding: 7px 12px; }
+}

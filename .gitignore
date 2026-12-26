@@ -1,5 +1,12 @@
 # 严格忽略个人本地考勤数据、自动备份与独立窗口运行缓存（防止个人隐私上传至开源仓库！）
 data/
+trial-data/
+.qa-local/
+.env
+.env.*
+*.sqlite*
+*.key
+bootstrap.txt
 *.tmp
 
 # 系统与编辑器临时文件

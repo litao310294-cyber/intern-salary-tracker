@@ -1,0 +1,1803 @@
+/* Mobile UI — Character-Linked Full-Screen Frosted Glass & Redesigned Attendance */
+
+html.is-mobile-ui .app-nav,
+html.is-mobile-ui #attendanceView,
+html.is-mobile-ui #bankView,
+html.is-mobile-ui .modal-backdrop,
+html:not(.is-mobile-ui) #mobileApp {
+  display: none !important;
+}
+
+html.is-mobile-ui #mobileApp {
+  display: flex !important;
+}
+
+html.is-mobile-ui,
+html.is-mobile-ui body {
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  background: var(--m-outer-bg, #F6F3FA);
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html.is-mobile-ui:has(#mobileApp dialog[open]) {
+  overflow: hidden;
+}
+
+#backMobile[hidden] {
+  display: none !important;
+}
+
+#backMobile {
+  border: none;
+  background: none;
+  color: #0D9488;
+  font-weight: 600;
+  min-height: 36px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* ==================== App Shell & Full-Screen Character Frosted Backdrop ==================== */
+#mobileApp {
+  /* Active character theme tokens (overridden dynamically by mobile.js) */
+  --bg: #F6F3FA;
+  --card: rgba(255, 255, 255, 0.72);
+  --card-solid: #FFFFFF;
+  --soft: rgba(236, 231, 246, 0.72);
+  --pill: #FFFFFF;
+  --ink: #1E1A2D;
+  --ink-2: #595172;
+  --muted: #867EA0;
+  --line: rgba(30, 26, 45, 0.08);
+  --line-2: rgba(30, 26, 45, 0.14);
+  --dash: rgba(99, 84, 207, 0.34);
+  --accent: #6354CF;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(99, 84, 207, 0.14);
+  --warm: #C96694;
+  --warm-soft: rgba(201, 102, 148, 0.15);
+  --good: #288868;
+  --strip: rgba(255, 255, 255, 0.72);
+  --glass-edge: rgba(255, 255, 255, 0.68);
+  --glass-seg: rgba(255, 255, 255, 0.62);
+  --glass-pill: rgba(255, 255, 255, 0.72);
+  --glass-tab: rgba(255, 255, 255, 0.76);
+  --header-bg: rgba(246, 243, 250, 0.56);
+  --text-halo: rgba(255, 255, 255, 0.88);
+  --toast-bg: rgba(30, 26, 45, 0.92);
+  --toast-ink: #FFFFFF;
+  --sheet-bg: rgba(255, 255, 255, 0.94);
+  --input-bg: rgba(236, 231, 246, 0.65);
+  --shadow: 0 2px 6px rgba(24, 18, 48, 0.04), 0 10px 28px rgba(24, 18, 48, 0.07);
+
+  /* Legacy ledger/profile token bridge so all 3 tabs inherit the active character theme */
+  --surface: var(--card);
+  --surface-solid: var(--card-solid);
+  --surface-2: var(--soft);
+  --brand: var(--accent);
+  --brand-deep: var(--accent);
+  --brand-soft: var(--accent-soft);
+  --amber: var(--warm);
+  --amber-soft: var(--warm-soft);
+  --amber-ring: var(--warm-soft);
+  --danger: #E11D48;
+  --radius-xl: 22px;
+  --radius-lg: 18px;
+
+  position: relative;
+  flex-direction: column;
+  width: min(100%, 500px);
+  margin: 0 auto;
+  min-height: 100dvh;
+  background: var(--bg);
+  padding: env(safe-area-inset-top) max(18px, env(safe-area-inset-right)) calc(88px + env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  overflow-wrap: anywhere;
+  isolation: isolate;
+}
+
+#mobileApp .m-bg-stage {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(100vw, 500px);
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+#mobileApp .m-bg-art {
+  position: absolute;
+  inset: 0;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: 72% 16%;
+  transition: opacity 0.3s ease, background-image 0.25s ease;
+}
+
+#mobileApp .m-bg-veil {
+  position: absolute;
+  inset: 0;
+  transition: background 0.3s ease;
+}
+
+#mobileApp .m-header,
+#mobileApp .m-main {
+  position: relative;
+  z-index: 2;
+}
+
+#mobileApp * {
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+}
+
+#mobileApp [hidden] {
+  display: none !important;
+}
+
+#mobileApp button,
+#mobileApp input,
+#mobileApp textarea,
+#mobileApp select {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+
+#mobileApp button {
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, opacity 0.12s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+#mobileApp button:active {
+  transform: scale(0.97);
+}
+
+#mobileApp svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+/* ==================== Top Header ==================== */
+#mobileApp .m-header {
+  position: sticky;
+  top: env(safe-area-inset-top);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 54px;
+  margin: 0 -18px 2px;
+  padding: 6px 18px;
+  background: var(--header-bg);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+#mobileApp .m-header.punch-mode {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  position: relative;
+  top: 0;
+  padding-top: 10px;
+  padding-bottom: 4px;
+}
+
+#mobileApp .m-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+#mobileApp .m-page-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-shadow: 0 1px 14px var(--text-halo);
+}
+
+#mobileApp .m-punch-head-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+#mobileApp .m-punch-date {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.2;
+  text-shadow: 0 1px 16px var(--text-halo);
+}
+
+#mobileApp .m-punch-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-shadow: 0 1px 12px var(--text-halo);
+  text-align: left;
+}
+
+#mobileApp .m-sync-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 99px;
+  background: var(--glass-pill);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-edge);
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+#mobileApp .m-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+#mobileApp .m-sync-dot.online { background: var(--good); }
+#mobileApp .m-sync-dot.error { background: var(--warm); }
+
+#mobileApp .m-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+#mobileApp .m-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--card);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+  box-shadow: var(--shadow);
+}
+
+#mobileApp .m-icon-btn svg { width: 17px; height: 17px; }
+#mobileApp .m-icon-btn.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+#mobileApp .m-avatar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 3px 10px 3px 4px;
+  border-radius: 99px;
+  background: var(--card);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 650;
+}
+
+#mobileApp .m-avatar-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-size: cover;
+  background-position: 72% 16%;
+  border: 1.5px solid var(--accent);
+  flex-shrink: 0;
+}
+
+/* ==================== Layout Stack & Common Glass Surfaces ==================== */
+#mobileApp .m-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
+
+#mobileApp .m-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  box-shadow: var(--shadow);
+  border: 1px solid var(--glass-edge);
+}
+
+#mobileApp .m-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#mobileApp .m-card-title {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+#mobileApp .m-section-label {
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+  padding: 6px 4px 0;
+  margin-bottom: -4px;
+  text-shadow: 0 1px 10px var(--text-halo);
+}
+
+#mobileApp .m-text-btn {
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--accent);
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+
+/* ==================== Financial Number Typography ==================== */
+#mobileApp .m-money {
+  display: inline-flex;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+#mobileApp .m-money-sym { font-size: 0.56em; font-weight: 600; margin-right: 2px; opacity: 0.72; }
+#mobileApp .m-money-dec { font-size: 0.62em; font-weight: 600; opacity: 0.64; }
+
+/* ==================== Tab 2: Redesigned Frameless Punch View ==================== */
+#mobileApp .m-punch-hero {
+  padding: 22px 0 4px;
+}
+
+#mobileApp .m-punch-hero-lbl {
+  font-size: 13px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-shadow: 0 1px 12px var(--text-halo);
+}
+
+#mobileApp .m-punch-hero-num {
+  font-size: 52px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1.04;
+  margin-top: 6px;
+  color: var(--ink);
+  white-space: nowrap;
+  text-shadow: 0 2px 18px var(--text-halo), 0 0 6px var(--text-halo);
+}
+
+#mobileApp .m-punch-hero-num .cur {
+  font-size: 24px;
+  font-weight: 650;
+  color: var(--ink-2);
+  margin-right: 4px;
+}
+
+#mobileApp .m-punch-hero-num .dec {
+  font-size: 27px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+#mobileApp .m-punch-cap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  background: var(--glass-pill);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--glass-edge);
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--ink);
+  max-width: 100%;
+}
+
+/* Unified 2-segment shift bar + pet walker */
+#mobileApp .m-daybar {
+  position: relative;
+  padding-top: 56px;
+  margin-top: 2px;
+}
+
+#mobileApp .m-pet-walker {
+  position: absolute;
+  top: 2px;
+  width: 50px;
+  height: 54px;
+  cursor: pointer;
+  transition: left 0.9s linear;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.14));
+}
+
+#mobileApp .m-track {
+  display: flex;
+  gap: 8px;
+}
+
+#mobileApp .m-seg-btn {
+  flex: 1;
+  position: relative;
+  height: 70px;
+  border-radius: 18px;
+  border: 1.5px dashed var(--dash);
+  background: var(--glass-seg);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  text-align: left;
+  padding: 11px 14px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: var(--ink);
+}
+
+#mobileApp .m-seg-btn.on {
+  background: var(--accent);
+  border: 1.5px solid var(--accent);
+  color: var(--accent-ink);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+#mobileApp .m-seg-btn.miss {
+  opacity: 0.62;
+}
+
+#mobileApp .m-seg-btn.small {
+  height: 62px;
+}
+
+#mobileApp .m-seg-t1 {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+#mobileApp .m-seg-t1 span:last-child {
+  font-size: 12.5px;
+  font-weight: 650;
+  opacity: 0.85;
+}
+
+#mobileApp .m-seg-t2 {
+  font-size: 11.5px;
+  opacity: 0.78;
+  font-weight: 500;
+}
+
+#mobileApp .m-seg-strip {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3.5px;
+  background: var(--strip);
+  transition: width 0.8s linear;
+}
+
+#mobileApp .m-ticks {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  margin-top: 7px;
+  padding: 0 3px;
+  text-shadow: 0 1px 10px var(--text-halo);
+}
+
+#mobileApp .m-acts-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-acts-summary {
+  text-shadow: 0 1px 10px var(--text-halo);
+  min-width: 0;
+}
+
+#mobileApp .m-acts-summary b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+#mobileApp .m-pill-group {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+#mobileApp .m-glass-pill {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-pill);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink);
+  padding: 6px 10px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+#mobileApp .m-glass-pill svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Single Frosted Period + Collapsible Calendar Card */
+#mobileApp .m-period-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-radius: 24px;
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow);
+  padding: 18px 16px 10px;
+  margin-top: 10px;
+}
+
+#mobileApp .m-per-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+#mobileApp .m-per-lbl {
+  font-size: 12px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+#mobileApp .m-per-num {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin-top: 2px;
+  color: var(--ink);
+}
+
+#mobileApp .m-per-meta {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+#mobileApp .m-pay-box {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+#mobileApp .m-pay-box small {
+  display: block;
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-pay-box b {
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--warm);
+  letter-spacing: -0.02em;
+}
+
+#mobileApp .m-pay-box b span {
+  font-size: 12px;
+  font-weight: 650;
+  margin-left: 1px;
+}
+
+#mobileApp .m-divider {
+  height: 1px;
+  background: var(--line);
+  margin: 14px 0 10px;
+}
+
+#mobileApp .m-cal-ctrl {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+#mobileApp .m-seg2 {
+  display: inline-flex;
+  background: var(--soft);
+  border-radius: 10px;
+  padding: 2px;
+}
+
+#mobileApp .m-seg2 button {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 5px 11px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+#mobileApp .m-seg2 button.on {
+  background: var(--pill);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+#mobileApp .m-cal-arrows {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+#mobileApp .m-cal-arrows button {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+}
+
+#mobileApp .m-cal-arrows svg {
+  width: 14px;
+  height: 14px;
+}
+
+#mobileApp .m-wk-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+
+#mobileApp .m-cap-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 3px;
+}
+
+#mobileApp .m-cap-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 0 7px;
+  border-radius: 12px;
+  color: var(--ink);
+}
+
+#mobileApp .m-cap-cell:hover {
+  background: var(--soft);
+}
+
+#mobileApp .m-cap-num {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 14.5px;
+  font-weight: 650;
+}
+
+#mobileApp .m-cap-cell.today .m-cap-num {
+  background: var(--ink);
+  color: var(--card-solid);
+}
+
+#mobileApp .m-cap-cell.out {
+  opacity: 0.3;
+}
+
+#mobileApp .m-cap-cell.wkend .m-cap-num {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+#mobileApp .m-cap-cell.rest .m-cap-num {
+  color: var(--warm);
+}
+
+#mobileApp .m-cap-cell.today.rest .m-cap-num,
+#mobileApp .m-cap-cell.today.wkend .m-cap-num {
+  color: var(--card-solid);
+}
+
+#mobileApp .m-cap-dots {
+  display: flex;
+  gap: 2.5px;
+}
+
+#mobileApp .m-cap-dots i {
+  width: 10px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line-2);
+  display: block;
+}
+
+#mobileApp .m-cap-dots i.on {
+  background: var(--accent);
+}
+
+#mobileApp .m-cap-dots.hide {
+  visibility: hidden;
+}
+
+#mobileApp .m-cap-sub {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--muted);
+  height: 10px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mobileApp .m-cap-sub.wage {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+#mobileApp .m-cap-sub.warm {
+  color: var(--warm);
+  font-weight: 650;
+}
+
+#mobileApp .m-expand-btn {
+  width: 100%;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 650;
+  padding: 12px 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+#mobileApp .m-expand-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+#mobileApp .m-punch-hint {
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  margin-top: 2px;
+  text-shadow: 0 1px 10px var(--text-halo);
+}
+
+/* ==================== Tab 1: Redesigned Frameless Ledger (Copilot + Calendar Heatmap) ==================== */
+#mobileApp .m-l-head-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.2;
+  text-shadow: 0 1px 16px var(--text-halo);
+}
+
+#mobileApp .m-l-head-btn svg {
+  width: 15px;
+  height: 15px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 14px;
+  background: var(--card);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow);
+  margin-bottom: 2px;
+}
+
+#mobileApp .m-search-bar svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+
+#mobileApp .m-search-bar input {
+  flex: 1;
+  font-size: 14px;
+  color: var(--ink);
+  user-select: text;
+}
+
+#mobileApp .m-search-bar input:focus { outline: none; }
+
+#mobileApp .m-l-hero {
+  padding: 16px 0 0;
+}
+
+#mobileApp .m-cmp-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 10px;
+  padding: 5px 11px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 650;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--glass-edge);
+}
+
+#mobileApp .m-cmp-pill.good {
+  background: var(--accent-soft);
+  color: var(--good);
+}
+
+#mobileApp .m-cmp-pill.bad {
+  background: var(--warm-soft);
+  color: var(--warm);
+}
+
+#mobileApp .m-cmp-pill.neutral {
+  background: var(--glass-pill);
+  color: var(--ink-2);
+}
+
+#mobileApp .m-chart-wrap {
+  margin-top: 16px;
+  padding: 12px 14px 10px;
+  border-radius: 20px;
+  background: var(--card);
+  backdrop-filter: blur(20px) saturate(145%);
+  -webkit-backdrop-filter: blur(20px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--shadow);
+}
+
+#mobileApp .m-chart-legend {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+#mobileApp .m-chart-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+#mobileApp .m-chart-legend i {
+  display: inline-block;
+  width: 14px;
+  height: 0;
+  border-top: 2px solid var(--accent);
+}
+
+#mobileApp .m-chart-legend i.dash {
+  border-top: 2px dashed var(--muted);
+}
+
+#mobileApp .m-chart-xl {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+#mobileApp .m-l-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+#mobileApp .m-meta-box {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 18px;
+  padding: 13px 14px;
+  box-shadow: var(--shadow);
+}
+
+#mobileApp .m-meta-box small {
+  font-size: 11.5px;
+  color: var(--ink-2);
+  display: block;
+}
+
+#mobileApp .m-meta-box b {
+  display: block;
+  font-size: 18px;
+  font-weight: 700;
+  margin-top: 3px;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mobileApp .m-meta-box b.in { color: var(--good); }
+
+#mobileApp .m-meta-box span {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Inline Pending Review Card */
+#mobileApp .m-review-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 15px 16px;
+}
+
+#mobileApp .m-review-card.done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  color: var(--good);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#mobileApp .m-review-card.done svg { width: 17px; height: 17px; }
+
+#mobileApp .m-rv-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+#mobileApp .m-rv-badge {
+  background: var(--warm-soft);
+  color: var(--warm);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 99px;
+  margin-left: 6px;
+}
+
+#mobileApp .m-rv-idx {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+}
+
+#mobileApp .m-rv-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 13px;
+}
+
+#mobileApp .m-rv-chips {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 13px;
+}
+
+#mobileApp .m-rv-chips.three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+#mobileApp .m-rv-chip {
+  height: 36px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mobileApp .m-rv-chip:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+#mobileApp .m-rv-chip.ghost {
+  background: transparent;
+  border: 1.5px dashed var(--dash);
+  color: var(--ink-2);
+}
+
+#mobileApp .m-rv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+#mobileApp .m-rule-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 550;
+}
+
+#mobileApp .m-sw {
+  width: 30px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--line-2);
+  position: relative;
+  transition: background 0.2s;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+#mobileApp .m-sw::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  transition: left 0.2s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+#mobileApp .m-sw.on { background: var(--accent); }
+#mobileApp .m-sw.on::after { left: 14px; }
+
+/* Section Head & Category Card */
+#mobileApp .m-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px 2px -4px;
+}
+
+#mobileApp .m-sec-head h3 {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  color: var(--ink);
+  text-shadow: 0 1px 10px var(--text-halo);
+}
+
+#mobileApp .m-cat-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 6px 15px;
+}
+
+#mobileApp .m-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  width: 100%;
+  text-align: left;
+  position: relative;
+}
+
+#mobileApp .m-cat-row + .m-cat-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 48px;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+#mobileApp .m-cat-row.dim { opacity: 0.42; }
+
+#mobileApp .m-rank-body { flex: 1; min-width: 0; }
+#mobileApp .m-rank-top { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+#mobileApp .m-rank-name { font-size: 14px; font-weight: 650; color: var(--ink); }
+#mobileApp .m-rank-count { font-size: 11px; color: var(--muted); margin-left: 5px; font-weight: 500; }
+#mobileApp .m-rank-right { display: flex; align-items: baseline; gap: 6px; }
+#mobileApp .m-rank-amt { font-size: 14px; font-weight: 700; color: var(--ink); }
+#mobileApp .m-rank-pct { font-size: 11px; color: var(--muted); min-width: 28px; text-align: right; }
+#mobileApp .m-bar-track { width: 100%; height: 4px; border-radius: 99px; background: var(--soft); overflow: hidden; margin-top: 7px; }
+#mobileApp .m-bar-fill { height: 100%; border-radius: 99px; }
+
+/* Active Filter Chips */
+#mobileApp .m-fchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+#mobileApp .m-fchip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 650;
+  background: var(--ink);
+  color: var(--card-solid);
+  padding: 5px 10px;
+  border-radius: 99px;
+}
+
+#mobileApp .m-fchip svg { width: 12px; height: 12px; }
+
+/* Spend Calendar Heatmap (Unified Circle Language with Punch Tab) */
+#mobileApp .m-heat-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border: 1px solid var(--glass-edge);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  padding: 14px 10px 10px;
+}
+
+#mobileApp .m-hcell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 0 6px;
+  border-radius: 12px;
+  color: var(--ink);
+}
+
+#mobileApp .m-hcell.out { opacity: 0.28; }
+
+#mobileApp .m-hnum {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+#mobileApp .m-hcell.sel .m-hnum {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+#mobileApp .m-hamt {
+  font-size: 9.5px;
+  color: var(--muted);
+  height: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Period Picker Sheet */
+#mobileApp .m-period-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+#mobileApp .m-period-opt {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  border: 1.5px solid transparent;
+  text-align: left;
+}
+
+#mobileApp .m-period-opt.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+#mobileApp .m-period-opt b {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+#mobileApp .m-period-opt small {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+#mobileApp .m-month-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+
+#mobileApp .m-month-nav span {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+/* Category Squircle Icons */
+#mobileApp .m-cat-icon {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--soft);
+  color: var(--ink-2);
+}
+
+#mobileApp .m-cat-icon svg { width: 19px; height: 19px; stroke-width: 1.8; }
+#mobileApp .m-cat-icon.sm { width: 32px; height: 32px; border-radius: 10px; }
+#mobileApp .m-cat-icon.sm svg { width: 16px; height: 16px; }
+
+#mobileApp .m-cat-icon.food { background: rgba(230, 126, 34, 0.15); color: #E67E22; }
+#mobileApp .m-cat-icon.transport { background: rgba(59, 130, 246, 0.15); color: #3B82F6; }
+#mobileApp .m-cat-icon.shopping { background: rgba(139, 92, 246, 0.15); color: #8B5CF6; }
+#mobileApp .m-cat-icon.ai { background: rgba(99, 102, 241, 0.16); color: #6366F1; }
+#mobileApp .m-cat-icon.living { background: rgba(13, 156, 118, 0.15); color: #0D9C76; }
+#mobileApp .m-cat-icon.health { background: rgba(239, 68, 68, 0.15); color: #EF4444; }
+#mobileApp .m-cat-icon.learning { background: rgba(79, 70, 229, 0.15); color: #6366F1; }
+#mobileApp .m-cat-icon.fun { background: rgba(236, 72, 153, 0.15); color: #EC4899; }
+#mobileApp .m-cat-icon.subscription { background: rgba(2, 132, 199, 0.15); color: #0EA5E9; }
+#mobileApp .m-cat-icon.social { background: rgba(244, 63, 94, 0.15); color: #F43F5E; }
+#mobileApp .m-cat-icon.travel { background: rgba(6, 182, 212, 0.15); color: #06B6D4; }
+#mobileApp .m-cat-icon.vehicle { background: rgba(100, 116, 139, 0.16); color: #64748B; }
+#mobileApp .m-cat-icon.pet { background: rgba(202, 138, 4, 0.15); color: #CA8A04; }
+#mobileApp .m-cat-icon.salary,
+#mobileApp .m-cat-icon.income,
+#mobileApp .m-cat-icon.refund { background: rgba(40, 136, 104, 0.16); color: var(--good); }
+#mobileApp .m-cat-icon.transfer { background: var(--soft); color: var(--ink-2); }
+#mobileApp .m-cat-icon.unknown,
+#mobileApp .m-cat-icon.pending { background: var(--warm-soft); color: var(--warm); }
+
+#mobileApp .m-ch-badge {
+  position: absolute;
+  right: -3px;
+  bottom: -3px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  font-size: 8.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  border: 1.5px solid var(--card-solid);
+}
+
+#mobileApp .m-ch-badge.wx { background: #07C160; }
+#mobileApp .m-ch-badge.ali { background: #1677FF; }
+
+/* Filter Row & Timeline */
+#mobileApp .m-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 2px 4px;
+}
+
+#mobileApp .m-filter-row::-webkit-scrollbar { display: none; }
+
+#mobileApp .m-filter-tab {
+  position: relative;
+  flex: none;
+  padding: 4px 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-shadow: 0 1px 12px var(--text-halo), 0 0 5px var(--text-halo);
+}
+
+#mobileApp .m-filter-tab.active { color: var(--ink); font-weight: 700; }
+
+#mobileApp .m-filter-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  width: 16px;
+  height: 2.5px;
+  border-radius: 99px;
+  background: var(--accent);
+}
+
+#mobileApp .m-sub-rail { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+#mobileApp .m-sub-rail::-webkit-scrollbar { display: none; }
+
+#mobileApp .m-sub-pill {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 99px;
+  background: var(--card);
+  border: 1px solid var(--glass-edge);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 550;
+}
+
+#mobileApp .m-sub-pill.active { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+
+#mobileApp .m-day-group { display: flex; flex-direction: column; gap: 6px; }
+
+#mobileApp .m-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  text-shadow: 0 1px 8px var(--text-halo);
+}
+
+#mobileApp .m-day-head strong { color: var(--ink); font-weight: 650; }
+
+#mobileApp .m-tx-list {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--glass-edge);
+  overflow: hidden;
+}
+
+#mobileApp .m-tx-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 15px;
+  position: relative;
+  cursor: pointer;
+}
+
+#mobileApp .m-tx-item + .m-tx-item::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 65px;
+  right: 15px;
+  height: 1px;
+  background: var(--line);
+}
+
+#mobileApp .m-tx-body { flex: 1; min-width: 0; }
+#mobileApp .m-tx-title { font-size: 14px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mobileApp .m-tx-sub { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; font-size: 11.5px; color: var(--muted); }
+#mobileApp .m-tx-cat-tag { font-size: 11px; color: var(--ink-2); background: var(--soft); padding: 1px 6px; border-radius: 5px; }
+
+#mobileApp .m-tx-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: var(--warm-soft);
+  color: var(--warm);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+#mobileApp .m-tx-note { font-size: 11.5px; color: var(--ink-2); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#mobileApp .m-tx-right { text-align: right; flex-shrink: 0; }
+#mobileApp .m-tx-amt { font-size: 15.5px; font-weight: 650; color: var(--ink); display: block; }
+#mobileApp .m-tx-amt.in { color: var(--good); }
+#mobileApp .m-tx-flag { display: inline-block; margin-top: 2px; padding: 1px 6px; border-radius: 5px; font-size: 10px; font-weight: 650; }
+#mobileApp .m-tx-flag.rule { background: var(--accent-soft); color: var(--accent); }
+#mobileApp .m-tx-flag.large,
+#mobileApp .m-tx-flag.warn { background: var(--warm-soft); color: var(--warm); }
+#mobileApp .m-empty { text-align: center; padding: 36px 20px; color: var(--muted); font-size: 13px; }
+
+/* ==================== Tab 3: Profile & Character Theme Grid ==================== */
+#mobileApp .m-list-card {
+  background: var(--card);
+  backdrop-filter: blur(22px) saturate(145%);
+  -webkit-backdrop-filter: blur(22px) saturate(145%);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--glass-edge);
+  overflow: hidden;
+}
+
+#mobileApp .m-list-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  text-align: left;
+  position: relative;
+}
+
+#mobileApp .m-list-row + .m-list-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--line);
+}
+
+#mobileApp .m-list-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+#mobileApp .m-list-sub { font-size: 11.5px; color: var(--muted); display: block; margin-top: 2px; }
+#mobileApp .m-list-val { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; color: var(--ink-2); flex-shrink: 0; }
+#mobileApp .m-list-val svg { width: 15px; height: 15px; color: var(--muted); }
+
+/* Rich character theme selector (both in Profile & quick switcher sheet) */
+#mobileApp .m-skin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 14px;
+}
+
+#mobileApp .m-skin-grid.in-sheet {
+  padding: 4px 0 2px;
+}
+
+#mobileApp .m-skin-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 8px;
+  border-radius: 16px;
+  background: var(--soft);
+  border: 1.5px solid transparent;
+  text-align: left;
+  color: var(--ink);
+}
+
+#mobileApp .m-skin-card.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+#mobileApp .m-skin-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background-size: cover;
+  flex-shrink: 0;
+  border: 1px solid var(--glass-edge);
+}
+
+#mobileApp .m-skin-info {
+  min-width: 0;
+  flex: 1;
+}
+
+#mobileApp .m-skin-name {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mobileApp .m-skin-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-skin-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+#mobileApp .m-logout-btn {
+  width: 100%;
+  height: 46px;
+  border-radius: 16px;
+  background: var(--card);
+  backdrop-filter: blur(20px);
+  border: 1px solid var(--glass-edge);
+  color: var(--danger);
+  font-size: 14px;
+  font-weight: 650;
+  box-shadow: var(--shadow);
+}
+
+/* ==================== Bottom Tab Navigation ==================== */
+#mobileApp .m-tabbar {
+  position: fixed;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 8px max(12px, calc(50% - 238px)) calc(10px + env(safe-area-inset-bottom));
+  background: var(--glass-tab);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border-top: 1px solid var(--line);
+}
+
+#mobileApp .m-tab {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 550;
+  padding: 2px 0;
+}
+
+#mobileApp .m-tab svg { width: 22px; height: 22px; stroke-width: 1.8; }
+#mobileApp .m-tab.active { color: var(--ink); font-weight: 700; }
+#mobileApp .m-tab.active svg { color: var(--accent); stroke-width: 2.15; }
+
+/* ==================== Bottom Sheet Dialog ==================== */
+#mobileApp dialog.m-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: min(100%, 500px);
+  max-width: none;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-top: 1px solid var(--glass-edge);
+  border-radius: 26px 26px 0 0;
+  background: var(--sheet-bg);
+  backdrop-filter: blur(28px) saturate(150%);
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  color: var(--ink);
+  padding: 10px 20px calc(26px + env(safe-area-inset-bottom));
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.2);
+}
+
+#mobileApp dialog.m-sheet[open] { animation: mSheetUp 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+
+@keyframes mSheetUp {
+  from { transform: translateY(34%); opacity: 0.4; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+#mobileApp dialog.m-sheet::backdrop { background: rgba(12, 14, 20, 0.36); backdrop-filter: blur(3px); }
+#mobileApp .m-sheet-handle { width: 36px; height: 4px; border-radius: 99px; background: var(--line-2); margin: 0 auto 12px; }
+#mobileApp .m-sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+#mobileApp .m-sheet-head h3 { font-size: 17px; font-weight: 700; margin: 0; color: var(--ink); }
+#mobileApp .m-sheet-sub { margin: -8px 0 14px; font-size: 12px; color: var(--muted); }
+
+#mobileApp .m-sheet-close {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--soft);
+  color: var(--ink-2);
+  display: grid;
+  place-items: center;
+}
+
+#mobileApp .m-sheet-close svg { width: 15px; height: 15px; }
+#mobileApp .m-orig-box { background: var(--soft); border-radius: 16px; padding: 14px 16px; margin-bottom: 14px; }
+#mobileApp .m-orig-title { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+#mobileApp .m-orig-amt { font-size: 26px; font-weight: 700; color: var(--ink); margin: 5px 0 3px; }
+#mobileApp .m-orig-meta { font-size: 11.5px; color: var(--muted); }
+#mobileApp .m-chip-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; }
+
+#mobileApp .m-chip-btn {
+  height: 38px;
+  padding: 0 8px;
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#mobileApp .m-chip-btn.neutral { background: var(--soft); color: var(--ink-2); }
+#mobileApp .m-form-group { margin-bottom: 12px; }
+#mobileApp .m-form-label { display: block; font-size: 12px; font-weight: 650; color: var(--ink-2); margin-bottom: 6px; }
+
+#mobileApp .m-extra-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#mobileApp .m-input,
+#mobileApp .m-select,
+#mobileApp .m-textarea {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--input-bg);
+  color: var(--ink);
+  font-size: 15px;
+  border: 1.5px solid transparent;
+  user-select: text;
+}
+
+#mobileApp .m-input:focus,
+#mobileApp .m-select:focus,
+#mobileApp .m-textarea:focus { outline: none; background: var(--card-solid); border-color: var(--accent); }
+
+#mobileApp .m-textarea { min-height: 74px; resize: vertical; }
+#mobileApp .m-form-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#mobileApp .m-check-row { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); margin: 4px 0 14px; }
+#mobileApp .m-check-row input { width: 18px; height: 18px; accent-color: var(--accent); }
+
+#mobileApp .m-primary-btn {
+  width: 100%;
+  height: 46px;
+  border-radius: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 14.5px;
+  font-weight: 700;
+  margin-top: 6px;
+}
+
+#mobileApp .m-ghost-btn { width: 100%; height: 40px; border-radius: 12px; color: var(--ink-2); font-size: 13px; font-weight: 600; margin-top: 6px; }
+
+#mobileApp .m-sheet-footer-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--soft);
+  margin-top: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+#mobileApp .m-sheet-footer-link b {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ==================== Toast ==================== */
+#mobileApp output.m-toast {
+  position: fixed;
+  z-index: 60;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--toast-bg);
+  color: var(--toast-ink);
+  padding: 9px 16px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 550;
+  width: max-content;
+  max-width: 88vw;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.24);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #mobileApp dialog.m-sheet[open] { animation: none; }
+}

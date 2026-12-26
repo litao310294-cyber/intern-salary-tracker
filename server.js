@@ -2,17 +2,112 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
+const { createMailService } = require('./mail/service');
 
 const APP_ROOT = __dirname;
 const PUBLIC_DIR = path.join(APP_ROOT, 'public');
-const DATA_DIR = path.join(APP_ROOT, 'data');
+
+// Each hosted workspace has a private closure, not a mutable process-wide current user.
+function createWorkspace({ dir, hosted = false, guest = false, key } = {}) {
+const DATA_DIR = dir || path.join(APP_ROOT, 'data');
+let disposed = false;
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const DATA_FILE = path.join(DATA_DIR, 'records.json');
 const RUNTIME_FILE = path.join(DATA_DIR, '.runtime.json');
 const EXE_FILE = path.join(APP_ROOT, '薪动打卡.exe');
 
 const PREFERRED_PORT = parseInt(process.env.PORT || '17525', 10);
-const IS_DAEMON = process.argv.includes('--daemon');
+const crypto = require('node:crypto');
+const BIND_HOST = process.env.BIND_HOST?.trim() || '127.0.0.1';
+const CLOUD_AUTH = !hosted && Boolean(process.env.APP_ACCESS_KEY?.trim());
+const IS_DAEMON = hosted || CLOUD_AUTH || process.argv.includes('--daemon');
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+const hashKey = key => crypto.createHash('sha256').update(key).digest();
+const keyHash = CLOUD_AUTH && hashKey(process.env.APP_ACCESS_KEY.trim());
+const secret = process.env.AUTH_COOKIE_SECRET || crypto.randomBytes(32).toString('hex');
+const lifetime = 30 * 86400;
+const failures = new Map();
+const windowMs = 15 * 60000;
+
+if (CLOUD_AUTH) setInterval(() => {
+  for (const [ip, times] of failures) {
+    if (times.at(-1) <= Date.now() - windowMs) failures.delete(ip);
+  }
+}, windowMs).unref();
+
+function signature(expiry) {
+  return crypto.createHmac('sha256', secret).update(keyHash).update(expiry).digest('hex');
+}
+
+function authenticated(req) {
+  const match = /(?:^|;\s*)salary_session=(\d{13})\.([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '');
+  return match && Number(match[1]) > Date.now() &&
+    crypto.timingSafeEqual(Buffer.from(match[2]), Buffer.from(signature(match[1])));
+}
+
+function session(req, res, clear = false) {
+  const expiry = String(Date.now() + lifetime * 1000);
+  const value = clear ? '' : expiry + '.' + signature(expiry);
+  const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+  res.setHeader('Set-Cookie', 'salary_session=' + value + '; HttpOnly; SameSite=Lax; Path=/; Max-Age=' +
+    (clear ? 0 : lifetime) + (secure ? '; Secure' : ''));
+  return sendJson(res, 200, { ok: true });
+}
+
+async function login(req, res) {
+  const forwarded = TRUST_PROXY && req.headers['x-forwarded-for']?.split(',').at(-1).trim();
+  const ip = forwarded || req.socket.remoteAddress;
+  let body;
+  try { body = await readJsonBody(req, 4096); }
+  catch { return sendJson(res, 400, { error: '无效的登录请求。' }); }
+  const now = Date.now();
+  const recent = (failures.get(ip) || []).filter(time => time > now - windowMs);
+  if (recent.length >= 10) {
+    res.setHeader('Retry-After', Math.ceil((recent[0] + windowMs - now) / 1000));
+    return sendJson(res, 429, { error: '尝试次数过多，请在 15 分钟后重试。' });
+  }
+  const key = body?.key ?? body?.password;
+  if (!crypto.timingSafeEqual(hashKey(typeof key === 'string' ? key : ''), keyHash)) {
+    failures.set(ip, [...recent, now]);
+    return sendJson(res, 401, { error: '访问口令不正确。' });
+  }
+  failures.delete(ip);
+  return session(req, res);
+}
+
+const LOGIN_HTML = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>登录 · 薪动打卡</title><style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;color:#203555;font:16px system-ui}
+form{width:min(80vw,320px);padding:24px;border-radius:18px;background:white}h1{font-size:24px}
+input,button{box-sizing:border-box;width:100%;padding:12px;margin-top:12px;font:inherit;border:1px solid #ccd6e3;border-radius:9px}
+button{background:#315dcc;color:white;cursor:pointer}p{color:#a32929;min-height:1.5em}</style>
+<form><h1>薪动打卡</h1><label>访问口令<input type="password" autocomplete="current-password" required></label>
+<button>登录</button><p role="alert"></p></form><script nonce="NONCE">
+document.querySelector('form').onsubmit = async event => {
+  event.preventDefault();
+  const message = document.querySelector('p');
+  try {
+    const response = await fetch('/api/auth/login', {method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key:document.querySelector('input').value})});
+    if ((await response.json()).ok) location.replace('/');
+    else message.textContent = response.status === 429 ? '尝试次数过多，请在 15 分钟后重试。' : '访问口令不正确。';
+  } catch { message.textContent = '连接失败，请稍后重试。'; }
+};</script></html>`;
+
+function loginPage(res) {
+  const nonce = crypto.randomBytes(16).toString('base64');
+  res.writeHead(200, {
+    'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'nonce-" + nonce + "'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  });
+  res.end(LOGIN_HTML.replace('NONCE', nonce));
+}
+
+function redirect(res, location) {
+  res.writeHead(302, { Location: location, 'Cache-Control': 'no-store' });
+  res.end();
+}
 
 const DEFAULT_STATE = {
   settings: {
@@ -22,10 +117,10 @@ const DEFAULT_STATE = {
     workStartTime: '09:00',
     workEndTime: '18:00',
     timezoneMode: 'UTC+8',
-    defaultBreakfast: 10,
-    defaultLunch: 20,
-    defaultDinner: 15,
-    defaultTransport: 6,
+    defaultBreakfast: 0,
+    defaultLunch: 0,
+    defaultDinner: 0,
+    defaultTransport: 0,
     cycleStartDay: 25,
     payday: 5,
     goalEnabled: true,
@@ -78,41 +173,65 @@ function pruneBackups() {
 }
 
 function safeWriteFileSync(targetPath, content) {
-  const tmpFile = `${targetPath}.tmp`;
+  const tmpFile = `${targetPath}.${process.pid}.tmp`;
   try {
     fs.writeFileSync(tmpFile, content, 'utf8');
     fs.renameSync(tmpFile, targetPath);
-  } catch (_) {
-    fs.writeFileSync(targetPath, content, 'utf8');
-    try {
-      if (fs.existsSync(tmpFile)) fs.unlinkSync(tmpFile);
-    } catch (_) {}
+  } catch (err) {
+    // 替换失败时保留原文件，不能直接截断后重写。
+    try { fs.unlinkSync(tmpFile); } catch (_) {}
+    throw err;
   }
 }
 
+class StorageError extends Error {}
+
 function saveState(state) {
-  ensureDirectories();
   const content = JSON.stringify(state, null, 2);
-  safeWriteFileSync(DATA_FILE, content);
+  try {
+    safeWriteFileSync(DATA_FILE, content);
+  } catch (cause) {
+    throw new StorageError('保存失败，请检查数据目录的写入权限和磁盘空间。', { cause });
+  }
 
   try {
     const dailyBackup = path.join(BACKUP_DIR, `records-${getLocalDateKey()}.json`);
-    fs.writeFileSync(dailyBackup, content, 'utf8');
+    safeWriteFileSync(dailyBackup, content);
     pruneBackups();
   } catch (_) {}
 }
 
-function loadState() {
-  ensureDirectories();
-  if (!fs.existsSync(DATA_FILE)) {
-    const init = JSON.parse(JSON.stringify(DEFAULT_STATE));
-    saveState(init);
-    return init;
-  }
+function isObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isStateFile(data) {
+  return isObject(data) && isObject(data.records) &&
+    (data.settings === undefined || isObject(data.settings)) &&
+    Object.entries(data.records).every(([key, rec]) => /^\d{4}-\d{2}-\d{2}$/.test(key) && isObject(rec));
+}
+
+// 只在首次启动时建账。运行中丢失文件或已有备份时，不能把空账本当成原数据。
+if (guest) {
+  DEFAULT_STATE.settings.onboardingCompleted = true;
+  DEFAULT_STATE.settings.goalTitle = '体验目标 · 周末旅行';
+}
+ensureDirectories();
+if (!fs.existsSync(DATA_FILE) && !fs.readdirSync(BACKUP_DIR).some(name => name.endsWith('.json'))) {
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
+    fs.writeFileSync(DATA_FILE, JSON.stringify(DEFAULT_STATE, null, 2), { flag: 'wx' });
+  } catch (err) {
+    if (err.code !== 'EEXIST') console.error('无法初始化考勤文件', err.code);
+  }
+}
+
+function loadState() {
+  try {
+    // 兼容旧版 Windows 悬浮条及 PowerShell 写入的 UTF-8 BOM。
+    const raw = fs.readFileSync(DATA_FILE, 'utf8').replace(/^\uFEFF/, '');
     const parsed = JSON.parse(raw);
-    const records = parsed.records && typeof parsed.records === 'object' ? parsed.records : {};
+    if (!isStateFile(parsed)) throw new Error('Invalid records structure');
+    const records = parsed.records;
     const hasExistingRecords = Object.keys(records).length > 0;
     const rawSettings = parsed.settings || {};
 
@@ -127,17 +246,10 @@ function loadState() {
       },
       records
     };
-  } catch (err) {
-    console.error('Failed to parse records.json, backing up corrupted file:', err);
-    const corruptBackup = path.join(BACKUP_DIR, `corrupt-${Date.now()}.json`);
-    try {
-      fs.copyFileSync(DATA_FILE, corruptBackup);
-    } catch (_) {}
-    return JSON.parse(JSON.stringify(DEFAULT_STATE));
+  } catch (cause) {
+    throw new StorageError('无法读取 records.json，请检查文件是否存在、可读且格式正确。', { cause });
   }
 }
-
-let appState = loadState();
 
 function sanitizeNumber(val, fallback = 0) {
   const num = Number(val);
@@ -155,8 +267,8 @@ function normalizeRecord(body, prev = {}) {
   return {
     am: Boolean(body.am),
     pm: Boolean(body.pm),
-    amTime: body.am ? String(body.amTime || prev.amTime || '') : '',
-    pmTime: body.pm ? String(body.pmTime || prev.pmTime || '') : '',
+    amTime: body.am ? String(body.amTime || prev.amTime || '').slice(0, 40) : '',
+    pmTime: body.pm ? String(body.pmTime || prev.pmTime || '').slice(0, 40) : '',
     breakfast: Math.max(0, sanitizeNumber(body.breakfast, 0)),
     lunch: Math.max(0, sanitizeNumber(body.lunch, 0)),
     dinner: Math.max(0, sanitizeNumber(body.dinner, 0)),
@@ -167,7 +279,8 @@ function normalizeRecord(body, prev = {}) {
     transportManual: Boolean(body.transportManual),
     extraAmount: sanitizeNumber(body.extraAmount, 0),
     note: String(body.note || '').slice(0, 200),
-    updatedAt: body.updatedAt || new Date().toISOString()
+    updatedAt: typeof body.updatedAt === 'string' && body.updatedAt.length <= 40 && Number.isFinite(Date.parse(body.updatedAt))
+      ? body.updatedAt : new Date().toISOString()
   };
 }
 
@@ -185,7 +298,7 @@ function isRecordEmpty(rec) {
   );
 }
 
-function applyDayMutation(body) {
+function applyDayMutation(appState, body) {
   if (!body || typeof body !== 'object') return false;
   const dateKey = String(body.date || '').trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)) return false;
@@ -222,7 +335,7 @@ function sanitizeSkin(val, fallback = 'deepseek') {
   return fallback;
 }
 
-function mergeSettings(body) {
+function mergeSettings(appState, body) {
   const prev = appState.settings;
   const fullDayWage = Math.max(0, sanitizeNumber(body.fullDayWage ?? prev.fullDayWage, prev.fullDayWage));
   const autoHalfWage = typeof body.autoHalfWage === 'boolean' ? body.autoHalfWage : Boolean(prev.autoHalfWage);
@@ -279,17 +392,19 @@ function sendJson(res, statusCode, payload) {
   res.end(body);
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, limit = 16 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let raw = '';
+    req.setEncoding('utf8');
     req.on('data', (chunk) => {
       raw += chunk;
-      if (raw.length > 16 * 1024 * 1024) {
+      if (raw.length > limit) {
         reject(new Error('Payload too large'));
         req.destroy();
       }
     });
     req.on('end', () => {
+      if (disposed) return reject(new Error('Session closed'));
       if (!raw) return resolve({});
       try {
         resolve(JSON.parse(raw));
@@ -345,15 +460,17 @@ function onWindowDisconnected(res) {
 
 function cleanupAndExit() {
   try {
-    if (fs.existsSync(RUNTIME_FILE)) fs.unlinkSync(RUNTIME_FILE);
+    if (JSON.parse(fs.readFileSync(RUNTIME_FILE, 'utf8')).pid === process.pid) fs.unlinkSync(RUNTIME_FILE);
   } catch (_) {}
   process.exit(0);
 }
 
-process.on('SIGINT', cleanupAndExit);
-process.on('SIGTERM', cleanupAndExit);
+if (!hosted) {
+  process.on('SIGINT', cleanupAndExit);
+  process.on('SIGTERM', cleanupAndExit);
+}
 
-setInterval(() => {
+if (!hosted) setInterval(() => {
   for (const client of sseClients) {
     try {
       client.write(': ping\n\n');
@@ -361,15 +478,69 @@ setInterval(() => {
   }
 }, 15000).unref();
 
-const server = http.createServer(async (req, res) => {
+const bank = createMailService({ dir: path.join(DATA_DIR, 'mail'), write: safeWriteFileSync, hosted, guest, key });
+
+async function handleBank(req, res, url) {
+  const host = req.headers.host;
+  const port = req.socket.localPort;
+  const origin = req.headers.origin;
+  const validHost = (hosted || CLOUD_AUTH) ? host && !/[\s\x00-\x1f\x7f]/.test(host) :
+    ['127.0.0.1:' + port, 'localhost:' + port].includes(host);
+  const validOrigin = origin === 'http://' + host || ((hosted || CLOUD_AUTH) && origin === 'https://' + host);
+  if (!validHost ||
+      req.headers['x-salary-mail'] !== '1' ||
+      ((CLOUD_AUTH ? origin !== undefined : origin) && !validOrigin) ||
+      (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
+    return sendJson(res, 403, { error: '请从薪动打卡窗口打开银行账本。' });
+  }
+  const action = url.pathname.slice('/api/mail/'.length);
+  if (action === 'pet' && req.method === 'GET') return sendJson(res, 200, bank.pet());
+  if (action === 'status' && req.method === 'GET') {
+    return sendJson(res, 200, bank.status(url.searchParams.get('rev')));
+  }
+  if (req.method !== 'POST' || !['connect', 'disconnect', 'sync', 'category', 'edit', 'limit', ...(hosted ? ['test'] : [])].includes(action) ||
+      !validOrigin || !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
+    return sendJson(res, 400, { error: '无效的邮箱请求。' });
+  }
+  try {
+    const body = await readJsonBody(req, 2048);
+    if (!isObject(body)) throw new Error();
+    return sendJson(res, 200, await bank.run(action, body));
+  } catch {
+    return sendJson(res, 400, { error: '无法处理邮箱请求，请重新输入。' });
+  }
+}
+
+async function handle(req, res) {
   try {
     const urlObj = new URL(req.url, 'http://127.0.0.1');
     const pathname = urlObj.pathname;
+    if (CLOUD_AUTH) {
+      const route = req.method + ' ' + pathname;
+      if (route === 'POST /api/auth/login') return await login(req, res);
+      const authorized = authenticated(req);
+      if (route === 'GET /login') return authorized ? redirect(res, '/') : loginPage(res);
+      if (!authorized && !['GET /api/health', 'GET /favicon.svg', 'GET /manifest.json'].includes(route)) {
+        return pathname.startsWith('/api/') ? sendJson(res, 401, { error: '请先输入访问口令登录。' }) : redirect(res, '/login');
+      }
+      if (route === 'POST /api/auth/logout') return session(req, res, true);
+    }
+    if ((hosted || CLOUD_AUTH || process.platform !== 'win32') && ['/api/open-data-dir', '/api/launch-widget'].includes(pathname)) {
+      return sendJson(res, 400, { error: '云端服务模式不支持打开本地目录或桌面悬浮条。' });
+    }
+    if (pathname === '/bank.html') {
+      res.writeHead(302, { Location: '/#ledger', 'Cache-Control': 'no-store' });
+      return res.end();
+    }
+
+    if (pathname.startsWith('/api/mail/')) return await handleBank(req, res, urlObj);
 
     if (pathname === '/api/health' && req.method === 'GET') {
       return sendJson(res, 200, {
         status: 'ok',
         app: 'salary-tracker',
+        bankMail: true,
+        unifiedLedger: true,
         pid: process.pid
       });
     }
@@ -416,21 +587,25 @@ function scanTemplateMascots() {
 }
 
     if (pathname === '/api/state' && req.method === 'GET') {
-      appState = loadState();
+      const appState = loadState();
       return sendJson(res, 200, {
         settings: appState.settings,
         records: appState.records,
         templateMascots: scanTemplateMascots(),
-        dataDir: DATA_DIR,
-        dataFile: DATA_FILE,
-        platform: process.platform,
-        hasDesktopWidget: process.platform === 'win32' && fs.existsSync(EXE_FILE)
+        cloudAuth: CLOUD_AUTH,
+        ...(hosted ? { hosted, guest, hasDesktopWidget: false } : {
+          dataDir: DATA_DIR,
+          dataFile: DATA_FILE,
+          platform: process.platform,
+          hasDesktopWidget: process.platform === 'win32' && fs.existsSync(EXE_FILE)
+        })
       });
     }
 
     if (pathname === '/api/day' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      const ok = applyDayMutation(body);
+      const appState = loadState();
+      const ok = applyDayMutation(appState, body);
       if (!ok) return sendJson(res, 400, { error: '日期格式无效' });
       const dateKey = String(body.date).trim();
       return sendJson(res, 200, {
@@ -442,9 +617,7 @@ function scanTemplateMascots() {
     if (pathname === '/api/close-and-save' && req.method === 'POST') {
       const body = await readJsonBody(req);
       if (body && body.pendingDay) {
-        applyDayMutation(body.pendingDay);
-      } else {
-        saveState(appState);
+        applyDayMutation(loadState(), body.pendingDay);
       }
       sendJson(res, 200, { ok: true });
       scheduleExitWhenNoWindow(650);
@@ -453,6 +626,7 @@ function scanTemplateMascots() {
 
     if (pathname === '/api/sync' && req.method === 'POST') {
       const body = await readJsonBody(req);
+      const appState = loadState();
       let changed = false;
       if (body && body.records && typeof body.records === 'object') {
         for (const [dateKey, incoming] of Object.entries(body.records)) {
@@ -488,7 +662,8 @@ function scanTemplateMascots() {
 
     if (pathname === '/api/settings' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      mergeSettings(body);
+      const appState = loadState();
+      mergeSettings(appState, body);
       saveState(appState);
       return sendJson(res, 200, { ok: true, settings: appState.settings });
     }
@@ -496,6 +671,7 @@ function scanTemplateMascots() {
     // 上传或清除某个动作槽位的自定义人偶图（slot: 'all' | 'sleep' | 'work' | 'rich'）
     if (pathname === '/api/upload-mascot' && req.method === 'POST') {
       const body = await readJsonBody(req);
+      const appState = loadState();
       const slot = ['all', 'sleep', 'work', 'rich'].includes(body.slot) ? body.slot : 'all';
       ensureDirectories();
 
@@ -509,7 +685,7 @@ function scanTemplateMascots() {
           }
         }
         curSlots[slot] = '';
-        mergeSettings({ mascotSlots: curSlots });
+        mergeSettings(appState, { mascotSlots: curSlots });
         saveState(appState);
         return sendJson(res, 200, { ok: true, settings: appState.settings });
       }
@@ -535,7 +711,7 @@ function scanTemplateMascots() {
       }
       fs.writeFileSync(path.join(DATA_DIR, targetName), buf);
       curSlots[slot] = targetName;
-      mergeSettings({ mascotSlots: curSlots });
+      mergeSettings(appState, { mascotSlots: curSlots });
       saveState(appState);
       return sendJson(res, 200, { ok: true, settings: appState.settings });
     }
@@ -547,10 +723,10 @@ function scanTemplateMascots() {
         res.writeHead(400);
         return res.end();
       }
-      const slots = appState.settings.mascotSlots || {};
+      const slots = loadState().settings.mascotSlots || {};
       const fname = path.basename(String(slots[slot] || ''));
       const fpath = path.join(DATA_DIR, fname);
-      if (!fname || !fs.existsSync(fpath)) {
+      if (!new RegExp('^mascot_' + slot + '\\.(gif|png|webp|jpg)$').test(fname) || !fs.existsSync(fpath) || !fs.statSync(fpath).isFile()) {
         res.writeHead(404);
         return res.end();
       }
@@ -580,11 +756,19 @@ function scanTemplateMascots() {
 
     if (pathname === '/api/import' && req.method === 'POST') {
       const body = await readJsonBody(req);
-      if (!body || typeof body.records !== 'object') {
+      if (!isStateFile(body)) {
         return sendJson(res, 400, { error: '备份文件格式不正确' });
       }
+      const appState = loadState();
+      // 每日快照会被本次导入更新，另存一份导入前原件。留存失败则取消导入。
+      const backupName = `before-import-${Date.now()}.json`;
+      try {
+        fs.copyFileSync(DATA_FILE, path.join(BACKUP_DIR, backupName), fs.constants.COPYFILE_EXCL);
+      } catch (_) {
+        return sendJson(res, 500, { error: '无法保存导入前备份，已取消导入。请检查备份目录和磁盘空间。' });
+      }
       if (body.settings && typeof body.settings === 'object') {
-        mergeSettings({ ...body.settings, onboardingCompleted: true });
+        mergeSettings(appState, { ...body.settings, onboardingCompleted: true });
       }
       for (const [k, v] of Object.entries(body.records)) {
         if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object') {
@@ -595,7 +779,7 @@ function scanTemplateMascots() {
         }
       }
       saveState(appState);
-      return sendJson(res, 200, { ok: true, settings: appState.settings, records: appState.records });
+      return sendJson(res, 200, { ok: true, settings: appState.settings, records: appState.records, backupName });
     }
 
     if (pathname === '/api/open-data-dir' && req.method === 'POST') {
@@ -621,20 +805,42 @@ function scanTemplateMascots() {
 
     const ext = path.extname(filePath).toLowerCase();
     const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+    if (path.basename(filePath).toLowerCase() === 'index.html') {
+      res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+      res.setHeader('X-Frame-Options', 'DENY');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+    }
     res.writeHead(200, {
       'Content-Type': contentType,
       'Cache-Control': 'no-cache'
     });
     fs.createReadStream(filePath).pipe(res);
   } catch (err) {
+    if (err instanceof StorageError) {
+      return sendJson(res, 503, { code: 'STORAGE_ERROR', error: err.message });
+    }
+    if (hosted) return sendJson(res, 400, { error: '无法处理此工作区请求。' });
     console.error('Server error:', err);
     sendJson(res, 500, { error: err.message || 'Internal Server Error' });
   }
-});
+}
+
+if (hosted) {
+  void bank.run('restore');
+  return {
+    handle,
+    snapshot() {
+      return { ...loadState(), ledger: bank.exportLedger() };
+    },
+    close() { disposed = true; bank.close(); }
+  };
+}
+
+const server = http.createServer(handle);
 
 function startListening(port, attemptsLeft = 10) {
   server.once('error', (err) => {
-    if (err.code === 'EADDRINUSE' && attemptsLeft > 0) {
+    if (!CLOUD_AUTH && err.code === 'EADDRINUSE' && attemptsLeft > 0) {
       startListening(port + 1, attemptsLeft - 1);
     } else {
       console.error('Failed to bind server:', err);
@@ -642,17 +848,28 @@ function startListening(port, attemptsLeft = 10) {
     }
   });
 
-  server.listen(port, '127.0.0.1', () => {
-    const actualPort = server.address().port;
-    ensureDirectories();
-    try {
-      safeWriteFileSync(
-        RUNTIME_FILE,
-        JSON.stringify({ port: actualPort, pid: process.pid, startedAt: new Date().toISOString() }, null, 2)
-      );
-    } catch (_) {}
-    console.log(`Salary Tracker server running at http://127.0.0.1:${actualPort}`);
-  });
+  server.listen(port, BIND_HOST);
 }
 
+server.once('listening', () => {
+  const port = server.address().port;
+  ensureDirectories();
+  const runtime = JSON.stringify({ port, pid: process.pid, startedAt: new Date().toISOString() }, null, 2);
+  try { safeWriteFileSync(RUNTIME_FILE, runtime); } catch (_) {}
+  // 旧窗口晚于升级退出时，旧服务可能清理了新版的运行标记。
+  if (port !== PREFERRED_PORT && PREFERRED_PORT !== 0) {
+    setInterval(() => {
+      try {
+        if (!fs.existsSync(RUNTIME_FILE)) fs.writeFileSync(RUNTIME_FILE, runtime, { flag: 'wx' });
+      } catch (_) {}
+    }, 1000).unref();
+  }
+  void bank.run('restore');
+  console.log('Salary Tracker server running at http://' + BIND_HOST + ':' + port);
+});
+
 startListening(PREFERRED_PORT);
+}
+
+module.exports = { createWorkspace };
+if (require.main === module) createWorkspace();

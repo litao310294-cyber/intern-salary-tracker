@@ -9,6 +9,8 @@
   },
   "scripts": {
     "start": "node server.js --daemon",
+    "trial": "node multiuser.js",
+    "test": "node --test test/*.test.js",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1",
     "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/create-shortcut.ps1"
   },

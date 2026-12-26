@@ -30,6 +30,7 @@ namespace SalaryTrackerLauncher
             string appDir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory).TrimEnd('\\', '/');
             bool isWidgetMode = false;
             bool startInDemo = false;
+            bool openBank = false;
 
             if (args != null)
             {
@@ -37,6 +38,7 @@ namespace SalaryTrackerLauncher
                 {
                     if (string.Equals(a, "--widget", StringComparison.OrdinalIgnoreCase)) isWidgetMode = true;
                     if (string.Equals(a, "--demo", StringComparison.OrdinalIgnoreCase)) startInDemo = true;
+                    if (string.Equals(a, "--bank", StringComparison.OrdinalIgnoreCase)) openBank = true;
                 }
             }
 
@@ -53,10 +55,10 @@ namespace SalaryTrackerLauncher
                 return;
             }
 
-            OpenMainCalendarApp(appDir);
+            OpenMainCalendarApp(appDir, openBank);
         }
 
-        public static void OpenMainCalendarApp(string appDir)
+        public static void OpenMainCalendarApp(string appDir, bool openBank = false)
         {
             string serverScript = System.IO.Path.Combine(appDir, "server.js");
             string dataDir = System.IO.Path.Combine(appDir, "data");
@@ -112,8 +114,13 @@ namespace SalaryTrackerLauncher
                 }
             }
 
-            if (activePort <= 0) activePort = 17525;
-            LaunchStandaloneWindow("http://127.0.0.1:" + activePort + "/", dataDir);
+            if (activePort <= 0)
+            {
+                System.Windows.MessageBox.Show("新版本地服务未就绪，请关闭旧窗口后重试。", "薪动打卡",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            LaunchStandaloneWindow("http://127.0.0.1:" + activePort + (openBank ? "/#ledger" : "/"), dataDir);
         }
 
         static int TryGetRunningPortFromRuntime(string runtimeFile)
@@ -145,7 +152,8 @@ namespace SalaryTrackerLauncher
                     if (resp.StatusCode != HttpStatusCode.OK) return false;
                     using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
                     {
-                        return sr.ReadToEnd().Contains("salary-tracker");
+                        string health = sr.ReadToEnd();
+                        return health.Contains("salary-tracker") && health.Contains("\"unifiedLedger\":true");
                     }
                 }
             }
@@ -251,7 +259,6 @@ namespace SalaryTrackerLauncher
         private int _workStartSec = 9 * 3600;
         private int _workEndSec = 18 * 3600;
         private string _timezoneMode = "UTC+8";
-        private double _todayCost = 51.0;
         private bool _todayAM = false;
         private bool _todayPM = false;
         private bool _todayHasPunch = false;
@@ -281,6 +288,8 @@ namespace SalaryTrackerLauncher
         private DateTime _interactUntilUtc = DateTime.MinValue;
         private int _interactCounter = 0;
         private string _interactQuote = "";
+        private DateTime _bookUntilUtc = DateTime.MinValue;
+        private string _bookText = "";
         private static readonly string[] INTERACT_QUOTES = new string[]
         {
             "👋 嗨！被你点到啦，今天也在元气满满搬砖中~",
@@ -449,13 +458,20 @@ namespace SalaryTrackerLauncher
                 Text = "呼呼 Zzz... 打卡后开工跳钱~"
             };
             _speechBubbleBorder.Child = _speechBubbleText;
+            _speechBubbleBorder.Cursor = Cursors.Hand;
+            _speechBubbleBorder.ToolTip = "打开收支记账";
+            _speechBubbleBorder.MouseLeftButtonDown += (s, e) =>
+            {
+                e.Handled = true;
+                if (!_privacyMode) Program.OpenMainCalendarApp(_appDir, true);
+            };
 
             Grid.SetColumn(_mascotHost, 0);
             Grid.SetColumn(_speechBubbleBorder, 1);
             topStage.Children.Add(_mascotHost);
             topStage.Children.Add(_speechBubbleBorder);
 
-            // 2. 下方主悬浮胶囊条（金额 + 回本状态 + 进度条 + 操作按钮）
+            // 2. 下方主悬浮胶囊条（金额 + 班次状态 + 进度条 + 操作按钮）
             _outerBorder = new Border
             {
                 CornerRadius = new CornerRadius(22),
@@ -477,7 +493,7 @@ namespace SalaryTrackerLauncher
             mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             mainGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // 左列：跳钱金额 + 回本胶囊 + 副文案 + 进度条
+            // 左列：跳钱金额 + 班次进度 + 副文案 + 进度条
             StackPanel centerCol = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -583,6 +599,8 @@ namespace SalaryTrackerLauncher
             };
 
             Button btnExpand = CreateMiniActionButton("📅", "展开主日历窗口（也可直接双击胶囊）");
+            Button btnBook = CreateMiniActionButton("账", "查看今日已记消费 · 点击气泡打开账本");
+            btnBook.Click += (s, e) => ShowBookSummary();
             btnExpand.Click += (s, e) => Program.OpenMainCalendarApp(_appDir);
 
             Button btnClose = CreateMiniActionButton("✕", "关闭桌面悬浮条");
@@ -592,6 +610,7 @@ namespace SalaryTrackerLauncher
             btnRow.Children.Add(btnBubble);
             btnRow.Children.Add(_btnDemo);
             btnRow.Children.Add(btnPrivacy);
+            btnRow.Children.Add(btnBook);
             btnRow.Children.Add(btnExpand);
             btnRow.Children.Add(btnClose);
 
@@ -635,6 +654,42 @@ namespace SalaryTrackerLauncher
             btn.MouseEnter += (s, e) => btn.Background = new SolidColorBrush(Color.FromArgb(80, 148, 163, 184));
             btn.MouseLeave += (s, e) => btn.Background = new SolidColorBrush(Color.FromArgb(30, 148, 163, 184));
             return btn;
+        }
+
+        private void ShowBookSummary()
+        {
+            if (_privacyMode) return;
+            int port = GetActiveServerPort();
+            _bookUntilUtc = DateTime.UtcNow.AddSeconds(8);
+            _bookText = port > 0 ? "正在查看今日账本…" : "主窗口已关 · 点我打开账本同步";
+            UpdateLiveDisplay();
+            if (port <= 0) return;
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string text = "暂时读不到汇总 · 点我查看账本";
+                try
+                {
+                    HttpWebRequest req = (HttpWebRequest)WebRequest.Create("http://127.0.0.1:" + port + "/api/mail/pet");
+                    req.Headers["X-Salary-Mail"] = "1";
+                    req.Proxy = null;
+                    req.AllowAutoRedirect = false;
+                    req.Timeout = req.ReadWriteTimeout = 1800;
+                    using (WebResponse resp = req.GetResponse())
+                    using (StreamReader reader = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+                    {
+                        var data = new JavaScriptSerializer().Deserialize<Dictionary<string, string>>(reader.ReadToEnd());
+                        if (data != null && data.ContainsKey("text")) text = data["text"];
+                    }
+                }
+                catch (WebException) { }
+                catch (IOException) { }
+                catch (InvalidOperationException) { }
+                catch (ArgumentException) { }
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (!_privacyMode && DateTime.UtcNow < _bookUntilUtc) _bookText = text;
+                }));
+            });
         }
 
         private void CycleNextSkin()
@@ -682,9 +737,20 @@ namespace SalaryTrackerLauncher
                     _lastSyncedJson = "";
                     return;
                 }
-                catch { }
+                catch (WebException err)
+                {
+                    // 服务明确拒绝写入时，不得绕过它直接修改考勤文件。
+                    if (err.Response != null)
+                    {
+                        err.Response.Close();
+                        return;
+                    }
+                    if (err.Status != WebExceptionStatus.ConnectFailure) return;
+                }
+                catch { return; }
             }
 
+            string tempPath = _recordsFile + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
                 if (!File.Exists(_recordsFile)) return;
@@ -692,19 +758,30 @@ namespace SalaryTrackerLauncher
                 JavaScriptSerializer ser = new JavaScriptSerializer();
                 ser.MaxJsonLength = 16 * 1024 * 1024;
                 Dictionary<string, object> root = ser.Deserialize<Dictionary<string, object>>(raw);
-                if (root == null) return;
-                if (!root.ContainsKey("settings") || !(root["settings"] is Dictionary<string, object>))
+                if (root == null || !root.ContainsKey("records") || !(root["records"] is Dictionary<string, object>)) return;
+                foreach (var entry in (Dictionary<string, object>)root["records"])
+                {
+                    if (!Regex.IsMatch(entry.Key, @"^\d{4}-\d{2}-\d{2}$") || !(entry.Value is Dictionary<string, object>)) return;
+                }
+                if (!root.ContainsKey("settings"))
                 {
                     root["settings"] = new Dictionary<string, object>();
                 }
-                var s = (Dictionary<string, object>)root["settings"];
+                var s = root["settings"] as Dictionary<string, object>;
+                if (s == null) return;
                 s["skin"] = _skin;
                 s["showSpeechBubble"] = _showSpeechBubble;
-                string outJson = ser.Serialize(root);
-                File.WriteAllText(_recordsFile, outJson, Encoding.UTF8);
+                File.WriteAllText(tempPath, ser.Serialize(root), new UTF8Encoding(false));
+                if (GetActiveServerPort() != port) return;
+                if (File.ReadAllText(_recordsFile, Encoding.UTF8) != raw) return;
+                File.Replace(tempPath, _recordsFile, null);
                 _lastRecordsWriteUtc = File.GetLastWriteTimeUtc(_recordsFile);
             }
             catch { }
+            finally
+            {
+                try { File.Delete(tempPath); } catch { }
+            }
         }
 
         private void OnCapsuleMouseDown(object sender, MouseButtonEventArgs e)
@@ -873,7 +950,6 @@ namespace SalaryTrackerLauncher
                 Dictionary<string, object> root = ser.Deserialize<Dictionary<string, object>>(raw);
                 if (root == null) return;
 
-                double defB = 10, defL = 20, defD = 15, defT = 6;
                 if (root.ContainsKey("settings") && root["settings"] is Dictionary<string, object>)
                 {
                     var s = (Dictionary<string, object>)root["settings"];
@@ -910,18 +986,12 @@ namespace SalaryTrackerLauncher
                         foreach (var kv in cq) _customQuotes[kv.Key] = Convert.ToString(kv.Value ?? "").Trim();
                     }
 
-                    defB = ToDouble(s.ContainsKey("defaultBreakfast") ? s["defaultBreakfast"] : null, 10);
-                    defL = ToDouble(s.ContainsKey("defaultLunch") ? s["defaultLunch"] : null, 20);
-                    defD = ToDouble(s.ContainsKey("defaultDinner") ? s["defaultDinner"] : null, 15);
-                    defT = ToDouble(s.ContainsKey("defaultTransport") ? s["defaultTransport"] : null, 6);
                 }
 
-                double defaultSum = defB + defL + defD + defT;
                 string todayKey = GetCurrentTime().ToString("yyyy-MM-dd");
                 _todayHasPunch = false;
                 _todayAM = false;
                 _todayPM = false;
-                _todayCost = defaultSum;
 
                 if (root.ContainsKey("records") && root["records"] is Dictionary<string, object>)
                 {
@@ -935,14 +1005,6 @@ namespace SalaryTrackerLauncher
                         _todayPM = pm;
                         _todayHasPunch = am || pm;
 
-                        if (_todayHasPunch)
-                        {
-                            double b = ToDouble(r.ContainsKey("breakfast") ? r["breakfast"] : null, 0);
-                            double l = ToDouble(r.ContainsKey("lunch") ? r["lunch"] : null, 0);
-                            double d = ToDouble(r.ContainsKey("dinner") ? r["dinner"] : null, 0);
-                            double t = ToDouble(r.ContainsKey("transport") ? r["transport"] : null, 0);
-                            _todayCost = b + l + d + t;
-                        }
                     }
                 }
             }
@@ -1461,43 +1523,43 @@ namespace SalaryTrackerLauncher
             if (_skin == "chatgpt")
             {
                 if (phase == "sleep") return "龙娘待机中... 打卡后开启今日算薪任务~";
-                if (phase == "rich") return "🐉 龙娘欢呼！今日花销已回本，每秒都在纯赚！";
-                return "全速运转中⚡ 正在为你赚回今天的餐交成本！";
+                if (phase == "rich") return "🐉 龙娘欢呼！班次完成啦！";
+                return "全速运转中⚡ 班次进度持续更新。";
             }
             if (_skin == "claude")
             {
                 if (phase == "sleep") return "翻书休息中... 今天尚未打卡，暂不计费哦~";
-                if (phase == "rich") return "☀️ 今日饭钱已稳稳回本，现在每一秒都是净收益~";
-                return "认真核对每一分收入📚 正在冲刺今日回本线！";
+                if (phase == "rich") return "☀️ 本班次的工资已经记好啦！";
+                return "正在核对你的计薪进度📚";
             }
             if (_skin == "gemini")
             {
                 if (phase == "sleep") return "喵呜~ 星星猫娘待机中，打卡后开始跳钱！";
-                if (phase == "rich") return "🌟 星星闪耀！餐交已赚回，进入纯赚模式喵！";
-                return "猫爪哒哒哒✨ 正在努力赚回今天的餐交费~";
+                if (phase == "rich") return "🌟 今天的班次完成喵！";
+                return "猫爪哒哒哒✨ 正在计薪。";
             }
             if (_skin == "kimi")
             {
                 if (phase == "sleep") return "月光安静陪伴中🌙 打卡后开始计算今日收入~";
-                if (phase == "rich") return "🌙 月亮少女庆祝！今日开销已回本，纯赚中~";
-                return "长文速读搬砖中... 距离回本越来越近啦！";
+                if (phase == "rich") return "🌙 班次完成，收工啦！";
+                return "月光陪你专注工作中。";
             }
             if (_skin == "qwen")
             {
                 if (phase == "sleep") return "轻摇折扇休息中🪭 打卡后开启今日算薪~";
-                if (phase == "rich") return "🪭 折扇轻展！今日餐交已回本，稳稳纯赚！";
-                return "有条不紊干活中，稳步赚回今日三餐路费！";
+                if (phase == "rich") return "🪭 折扇轻展，班次完成！";
+                return "有条不紊工作中。";
             }
             if (_skin == "glm")
             {
                 if (phase == "sleep") return "狐狸女仆闭目养神中🦊 打卡后开工~";
-                if (phase == "rich") return "🦊 小狐狸欢呼！餐交已赚回，纯赚进行时！";
-                return "摇尾巴努力工作中💦 目标赚回今日餐交！";
+                if (phase == "rich") return "🦊 小狐狸欢呼！班次完成啦！";
+                return "摇尾巴努力工作中。";
             }
             // deepseek
             if (phase == "sleep") return "呼呼 Zzz... 还没打卡喂白饭，先休息不跳钱~";
-            if (phase == "rich") return "✨ 白饭钱已赚回！接下来每一秒都是纯赚！";
-            return "边吃白饭边干活💦 正在努力赚回今日餐交！";
+            if (phase == "rich") return "本班次计薪已完成，休息一下吧！";
+            return "工作中，今天的工资正在累计。";
         }
 
         private static SolidColorBrush BrushHex(string hex)
@@ -1585,7 +1647,7 @@ namespace SalaryTrackerLauncher
             if (_demoMode)
             {
                 double demoTarget = _todayHasPunch ? targetWage : _fullDayWage;
-                double baseStart = Math.Max(0, _todayCost - 4.5);
+                double baseStart = Math.Max(0, demoTarget - 4.5);
                 double elapsed = (DateTime.UtcNow - _demoStartUtc).TotalSeconds;
                 double demoSpan = Math.Max(20, demoTarget - baseStart);
                 earned = baseStart + ((elapsed * 0.85) % (demoSpan + 5));
@@ -1620,7 +1682,7 @@ namespace SalaryTrackerLauncher
                 }
             }
 
-            bool isRich = (_todayHasPunch || _demoMode) && (_todayCost <= 0 || earned >= _todayCost) && !_privacyMode;
+            bool isRich = (_todayHasPunch || _demoMode) && progressRatio >= 1.0 && !_privacyMode;
             ApplySkinThemePalette(isRich);
 
             string phase = "sleep";
@@ -1630,7 +1692,13 @@ namespace SalaryTrackerLauncher
             UpdateMascotVisualForPhase(phase);
 
             // 更新头顶气泡显示（点击人偶时优先展示互动提示）
-            if (_privacyMode || (!_showSpeechBubble && DateTime.UtcNow >= _interactUntilUtc))
+            if (_privacyMode) { _bookUntilUtc = DateTime.MinValue; _bookText = ""; }
+            if (!_privacyMode && DateTime.UtcNow < _bookUntilUtc)
+            {
+                _speechBubbleText.Text = _bookText;
+                _speechBubbleBorder.Visibility = Visibility.Visible;
+            }
+            else if (_privacyMode || (!_showSpeechBubble && DateTime.UtcNow >= _interactUntilUtc))
             {
                 _speechBubbleBorder.Visibility = Visibility.Collapsed;
             }
@@ -1691,15 +1759,14 @@ namespace SalaryTrackerLauncher
 
             if (isRich)
             {
-                double netProfit = earned - _todayCost;
                 _tagPill.Background = new SolidColorBrush(Color.FromArgb(55, 245, 158, 11));
-                _tagPillText.Text = string.Format("🔥 纯赚 +¥{0:0.00}", netProfit);
+                _tagPillText.Text = "✓ 已完成";
                 _tagPillText.Foreground = BrushHex("#FDE68A");
 
                 string suffix = (_todayAM && !_todayPM && isFinished && nowSec < _workEndSec && !_demoMode)
                     ? " · 上午已完成"
                     : "";
-                _subStatusText.Text = string.Format("🎉 餐交¥{0:0.##}已回本{1}", _todayCost, suffix);
+                _subStatusText.Text = string.Format("班次工资 ¥{0:0.##}{1}", targetWage, suffix);
             }
             else if (isBeforeWork)
             {
@@ -1711,11 +1778,10 @@ namespace SalaryTrackerLauncher
             }
             else
             {
-                double diff = Math.Max(0, _todayCost - earned);
                 _tagPill.Background = new SolidColorBrush(Color.FromArgb(45, 56, 189, 248));
-                _tagPillText.Text = string.Format("🍜 差¥{0:0.0}回本", diff);
+                _tagPillText.Text = string.Format("进度 {0:0.0}%", progressRatio * 100);
                 _tagPillText.Foreground = primaryMoneyBrush;
-                _subStatusText.Text = string.Format("⚡ 搬砖中 · 目标赚回餐交 ¥{0:0.##}", _todayCost);
+                _subStatusText.Text = string.Format("计薪中 · 班次工资 ¥{0:0.##}", targetWage);
             }
         }
     }
