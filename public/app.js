@@ -25,10 +25,6 @@
       workStartTime: '09:00',
       workEndTime: '18:00',
       timezoneMode: 'UTC+8',
-      defaultBreakfast: 10,
-      defaultLunch: 20,
-      defaultDinner: 15,
-      defaultTransport: 6,
       cycleStartDay: 25,
       payday: 5,
       goalEnabled: true,
@@ -59,6 +55,7 @@
   let saveTimer = null;
   let pendingDayPayload = null;
   let hasSentCloseBeacon = false;
+  let storageReady = false;
   let lastRenderedMascotSig = '';
   let spriteAnimTimer = null;
   let spriteFrameIdx = 0;
@@ -99,38 +96,38 @@
   const DEFAULT_BUBBLE_QUOTES = {
     deepseek: {
       sleep: '呼呼 Zzz... 今天还没打卡喂白饭，先休息不跳钱~',
-      work: '边吃白饭边干活💦 努力赚回今日三餐路费中！',
-      rich: '✨ 白饭钱已赚回！接下来每一秒都是纯赚！'
+      work: '工作中，今天的工资正在累计。',
+      rich: '本班次计薪已完成，休息一下吧！'
     },
     chatgpt: {
       sleep: '龙娘待机中... 打卡后开启今日算薪任务~',
-      work: '全速运转中⚡ 正在为你赚回今天的餐交成本！',
-      rich: '🐉 龙娘欢呼！今日花销已回本，每秒都在纯赚！'
+      work: '全速运转中⚡ 班次进度持续更新。',
+      rich: '🐉 龙娘欢呼！班次完成啦！'
     },
     claude: {
       sleep: '翻书休息中... 今天尚未打卡，暂不计费哦~',
-      work: '认真核对每一分收入📚 正在冲刺今日回本线！',
-      rich: '☀️ 今日饭钱已稳稳回本，现在每一秒都是净收益~'
+      work: '正在核对你的计薪进度📚',
+      rich: '☀️ 本班次的工资已经记好啦！'
     },
     gemini: {
       sleep: '喵呜~ 星星猫娘待机中，打卡后开始跳钱！',
-      work: '猫爪哒哒哒✨ 正在努力赚回今天的餐交费~',
-      rich: '🌟 星星闪耀！餐交已赚回，进入纯赚模式喵！'
+      work: '猫爪哒哒哒✨ 正在计薪。',
+      rich: '🌟 今天的班次完成喵！'
     },
     kimi: {
       sleep: '月光安静陪伴中🌙 打卡后开始计算今日收入~',
-      work: '长文速读搬砖中... 距离回本越来越近啦！',
-      rich: '🌙 月亮少女庆祝！今日开销已回本，纯赚中~'
+      work: '月光陪你专注工作中。',
+      rich: '🌙 班次完成，收工啦！'
     },
     qwen: {
       sleep: '轻摇折扇休息中🪭 打卡后开启今日算薪~',
-      work: '有条不紊干活中，稳步赚回今日三餐路费！',
-      rich: '🪭 折扇轻展！今日餐交已回本，稳稳纯赚！'
+      work: '有条不紊工作中。',
+      rich: '🪭 折扇轻展，班次完成！'
     },
     glm: {
       sleep: '狐狸女仆闭目养神中🦊 打卡后开工~',
-      work: '摇尾巴努力工作中💦 目标赚回今日餐交！',
-      rich: '🦊 小狐狸欢呼！餐交已赚回，纯赚进行时！'
+      work: '摇尾巴努力工作中。',
+      rich: '🦊 小狐狸欢呼！班次完成啦！'
     }
   };
 
@@ -295,17 +292,6 @@
     fullWageBtnText: document.getElementById('fullWageBtnText'),
     btnClearPunchOnly: document.getElementById('btnClearPunchOnly'),
 
-    btnApplyDefaultMeals: document.getElementById('btnApplyDefaultMeals'),
-    dayMealTransportPreview: document.getElementById('dayMealTransportPreview'),
-    inputBreakfast: document.getElementById('inputBreakfast'),
-    inputLunch: document.getElementById('inputLunch'),
-    inputDinner: document.getElementById('inputDinner'),
-    inputTransport: document.getElementById('inputTransport'),
-    hintBreakfast: document.getElementById('hintBreakfast'),
-    hintLunch: document.getElementById('hintLunch'),
-    hintDinner: document.getElementById('hintDinner'),
-    hintTransport: document.getElementById('hintTransport'),
-    chipDefaultTransport: document.getElementById('chipDefaultTransport'),
 
     btnSignPlus: document.getElementById('btnSignPlus'),
     btnSignMinus: document.getElementById('btnSignMinus'),
@@ -345,10 +331,6 @@
     obWorkEnd: document.getElementById('obWorkEnd'),
     obCycleDay: document.getElementById('obCycleDay'),
     obPayday: document.getElementById('obPayday'),
-    obBreakfast: document.getElementById('obBreakfast'),
-    obLunch: document.getElementById('obLunch'),
-    obDinner: document.getElementById('obDinner'),
-    obTransport: document.getElementById('obTransport'),
     obGoalTitle: document.getElementById('obGoalTitle'),
     obGoalTarget: document.getElementById('obGoalTarget'),
 
@@ -371,10 +353,6 @@
     setWorkStart: document.getElementById('setWorkStart'),
     setWorkEnd: document.getElementById('setWorkEnd'),
     setTimezone: document.getElementById('setTimezone'),
-    setDefaultBreakfast: document.getElementById('setDefaultBreakfast'),
-    setDefaultLunch: document.getElementById('setDefaultLunch'),
-    setDefaultDinner: document.getElementById('setDefaultDinner'),
-    setDefaultTransport: document.getElementById('setDefaultTransport'),
     setCycleDay: document.getElementById('setCycleDay'),
     setPayday: document.getElementById('setPayday'),
     btnReopenOnboarding: document.getElementById('btnReopenOnboarding'),
@@ -389,6 +367,20 @@
     quoteRichInput: document.getElementById('quoteRichInput'),
     btnSaveSkinQuotes: document.getElementById('btnSaveSkinQuotes')
   };
+
+  // 文件异常时保留浏览器里的旧镜像和待同步记录，等待用户修复后重新读取。
+  async function storageRequest(url, options) {
+    const res = await fetch(url, options);
+    if (res.status === 503) {
+      storageReady = false;
+      clearTimeout(saveTimer);
+      const problem = document.getElementById('storageProblem');
+      const data = await res.clone().json().catch(() => ({}));
+      document.getElementById('storageMessage').textContent = data.error || '暂时无法访问本地考勤文件。';
+      if (!problem.open) problem.showModal();
+    }
+    return res;
+  }
 
   function saveLocalMirror() {
     try {
@@ -434,7 +426,7 @@
     const q = loadDirtyQueue();
     if (Object.keys(q).length === 0) return true;
     try {
-      const res = await fetch('/api/sync', {
+      const res = await storageRequest('/api/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ records: q })
@@ -550,28 +542,12 @@
       units = 0.5;
       attendanceWage = halfDayWage;
     }
-    const breakfast = Number(rec.breakfast) || 0;
-    const lunch = Number(rec.lunch) || 0;
-    const dinner = Number(rec.dinner) || 0;
-    const transport = Number(rec.transport) || 0;
     const extra = Number(rec.extraAmount) || 0;
+    return { units, attendanceWage, extra, grossPay: attendanceWage + extra };
+  }
 
-    const totalExpense = breakfast + lunch + dinner + transport;
-    const grossPay = attendanceWage + extra;
-    const netRemain = grossPay - totalExpense;
-
-    return {
-      units,
-      attendanceWage,
-      breakfast,
-      lunch,
-      dinner,
-      transport,
-      totalExpense,
-      extra,
-      grossPay,
-      netRemain
-    };
+  function legacyCost(rec) {
+    return rec.breakfast + rec.lunch + rec.dinner + rec.transport;
   }
 
   function getPaydayForCycle(cycleRange, paydayNum = 5) {
@@ -593,10 +569,6 @@
     let attendanceDaysCount = 0;
     let totalAttendanceWage = 0;
     let totalExtra = 0;
-    let totalBreakfast = 0;
-    let totalLunch = 0;
-    let totalDinner = 0;
-    let totalTransport = 0;
 
     for (const d of daysArray) {
       const key = formatDateKey(d);
@@ -615,15 +587,9 @@
       totalUnits += m.units;
       totalAttendanceWage += m.attendanceWage;
       totalExtra += m.extra;
-      totalBreakfast += m.breakfast;
-      totalLunch += m.lunch;
-      totalDinner += m.dinner;
-      totalTransport += m.transport;
     }
 
-    const totalExpense = totalBreakfast + totalLunch + totalDinner + totalTransport;
     const totalGrossPay = totalAttendanceWage + totalExtra;
-    const totalNetRemain = totalGrossPay - totalExpense;
 
     return {
       fullDays,
@@ -632,26 +598,12 @@
       attendanceDaysCount,
       totalAttendanceWage,
       totalExtra,
-      totalBreakfast,
-      totalLunch,
-      totalDinner,
-      totalTransport,
-      totalExpense,
-      totalGrossPay,
-      totalNetRemain
+      totalGrossPay
     };
   }
 
-  function calcAllTimeNetSaved() {
-    let sumNet = 0;
-    for (const key of Object.keys(state.records)) {
-      const rec = getDayRecord(key);
-      sumNet += calcDayMetrics(rec).netRemain;
-    }
-    return sumNet;
-  }
-
   // --- 按秒实时计算今日搬砖收入（严格按打卡状态驱动：未打卡不跳钱，半天按对应半程跳钱） ---
+  let liveProgress = 0;
   function updateLiveTicker() {
     const s = state.settings;
     const startSec = parseHHMMToSeconds(s.workStartTime, 9 * 3600);
@@ -663,8 +615,6 @@
     const todayKey = formatDateKey(getBeijingNow());
     const todayRec = getDayRecord(todayKey);
     const hasPunch = todayRec.am || todayRec.pm;
-    const defaultDailyCost = s.defaultBreakfast + s.defaultLunch + s.defaultDinner + s.defaultTransport;
-    const todayCost = hasPunch ? calcDayMetrics(todayRec).totalExpense : defaultDailyCost;
 
     // 确定当日跳钱区间与上限（未打卡时仅用于演示预览计算基准）
     let targetWage = s.fullDayWage;
@@ -693,7 +643,7 @@
 
     if (state.demoTickerActive) {
       const demoTarget = hasPunch ? targetWage : s.fullDayWage;
-      const baseStart = Math.max(0, todayCost - 4.5);
+      const baseStart = Math.max(0, demoTarget - 4.5);
       const elapsedSec = (Date.now() - state.demoStartedAtMs) / 1000;
       const demoSpan = Math.max(20, demoTarget - baseStart);
       earnedNow = baseStart + ((elapsedSec * 0.85) % (demoSpan + 5));
@@ -731,6 +681,7 @@
       statusText = `⚡ ${modePrefix} · 剩余 ${rh}:${rm}:${rs}`;
     }
 
+    liveProgress = hasPunch && targetWage > 0 ? Math.min(100, earnedNow / targetWage * 100) : 0;
     els.liveStatusBadge.className = statusCls;
     els.liveStatusBadge.textContent = statusText;
 
@@ -743,23 +694,14 @@
       els.liveEarnedCounter.textContent = '¥0.000';
       els.liveRateHint.textContent = '（待打卡）';
       els.breakevenPill.className = 'breakeven-pill';
-      els.breakevenPill.textContent = '📌 在右侧点击「上午 / 下午 / 全天打卡」后开始按秒计算今日工资';
+      els.breakevenPill.textContent = '打卡后开始计薪';
     } else {
       els.liveEarnedCounter.textContent = `¥${earnedNow.toFixed(3)}`;
       els.liveRateHint.textContent = `（+¥${ratePerMin.toFixed(2)}/分钟）`;
 
-      if (todayCost <= 0) {
-        els.breakevenPill.className = 'breakeven-pill achieved';
-        els.breakevenPill.textContent = `🔥 今日0花销，纯赚 +¥${earnedNow.toFixed(2)}！`;
-      } else if (earnedNow >= todayCost) {
-        const netNow = earnedNow - todayCost;
-        els.breakevenPill.className = 'breakeven-pill achieved';
-        els.breakevenPill.textContent = `🎉 今日餐交(¥${fmtNumRaw(todayCost)})已赚回！当前纯赚 +¥${netNow.toFixed(2)}`;
-      } else {
-        const diff = todayCost - earnedNow;
-        els.breakevenPill.className = 'breakeven-pill';
-        els.breakevenPill.textContent = `🍜 饭钱路费回本进度：¥${earnedNow.toFixed(2)} / ¥${fmtNumRaw(todayCost)}（还差 ¥${diff.toFixed(2)} 回本）`;
-      }
+      const progress = targetWage > 0 ? Math.min(100, earnedNow / targetWage * 100) : 0;
+      els.breakevenPill.className = 'breakeven-pill' + (progress >= 100 ? ' achieved' : '');
+      els.breakevenPill.textContent = '本班次 ' + progress.toFixed(1) + '% · 应计 ' + fmtMoney(targetWage);
     }
 
     // 同步伴生人偶动作与头顶气泡台词（优先自定义上传图 -> 其次 7 位 AI 娘 spritesheet.png）
@@ -770,7 +712,7 @@
     if (state.privacyMode) {
       mascotPhase = 'boss';
     } else if (hasPunch || state.demoTickerActive) {
-      mascotPhase = (todayCost <= 0 || earnedNow >= todayCost) ? 'rich' : 'work';
+      mascotPhase = earnedNow >= targetWage ? 'rich' : 'work';
     }
 
     currentSpriteState = { skin: activeSkin, phase: mascotPhase };
@@ -810,20 +752,21 @@
       els.goalBox.classList.add('hidden');
     } else {
       els.goalBox.classList.remove('hidden');
-      const allNet = calcAllTimeNetSaved();
+      const balance = Bank.latestBalance()?.balance;
+      const allNet = (balance ?? 0) / 100;
       const target = Math.max(1, Number(s.goalTarget) || 5000);
       const pct = Math.min(100, Math.max(0, (allNet / target) * 100));
-      els.goalTitleText.textContent = `🎯 ${s.goalTitle || '攒钱小目标'}`;
-      els.goalSavedAmount.textContent = state.privacyMode ? '¥***' : `¥${fmtNumRaw(allNet)}`;
-      els.goalTargetAmount.textContent = state.privacyMode ? '¥***' : `¥${fmtNumRaw(target)}`;
-      els.goalPercentText.textContent = `${pct.toFixed(1)}%`;
-      els.goalProgressFill.style.width = `${pct}%`;
+      els.goalTitleText.textContent = !s.goalTitle || s.goalTitle === '攒钱小目标' ? '银行卡余额目标' : s.goalTitle;
+      els.goalBox.title = '按最近一封含余额的银行通知显示目标进度';
+      els.goalSavedAmount.textContent = balance == null ? '待同步' : fmtMoney(allNet);
+      els.goalTargetAmount.textContent = fmtMoney(target);
+      els.goalPercentText.textContent = state.privacyMode || balance == null ? '—' : pct.toFixed(1) + '%';
+      els.goalProgressFill.style.width = (state.privacyMode ? 0 : pct) + '%';
     }
   }
 
   function renderAll(skipEditorInputs = false) {
     const s = state.settings;
-    const dailyDefaultSum = s.defaultBreakfast + s.defaultLunch + s.defaultDinner + s.defaultTransport;
     const endRuleDesc = s.cycleStartDay <= 1 ? '月末' : `次月${s.cycleStartDay - 1}日`;
 
     els.topDailyWageText.textContent = state.privacyMode
@@ -831,8 +774,7 @@
       : `¥${fmtNumRaw(s.fullDayWage)}/天（半天¥${fmtNumRaw(s.halfDayWage)}）`;
     els.topWorkHoursText.textContent = `${s.workStartTime}-${s.workEndTime}`;
 
-    els.ruleSummaryText.textContent =
-      `计薪周期：每月${s.cycleStartDay}日 — ${endRuleDesc} · 每月${s.payday}号发工资 · 打卡默认：早¥${fmtNum(s.defaultBreakfast)} 午¥${fmtNum(s.defaultLunch)} 晚¥${fmtNum(s.defaultDinner)} 交通¥${fmtNum(s.defaultTransport)}（共¥${fmtNum(dailyDefaultSum)}/天）`;
+    els.ruleSummaryText.textContent = '计薪周期 · 每月' + s.cycleStartDay + '日 — ' + endRuleDesc + ' · 每月' + s.payday + '日发工资';
 
     els.btnPrivacyToggle.classList.toggle('privacy-active', state.privacyMode);
     els.privacyIcon.textContent = state.privacyMode ? '🙈' : '👁';
@@ -880,14 +822,15 @@
       : (summary.totalExtra >= 0 ? `+¥${fmtNumRaw(summary.totalExtra)}` : `-¥${fmtNumRaw(Math.abs(summary.totalExtra))}`);
     els.kpiGrossBreakdown.textContent = `考勤 ¥${fmtNum(summary.totalAttendanceWage)} · 加减 ${extraLabel} · ${paydayCountdown}`;
 
-    els.kpiDailyDefaultBadge.textContent = `默认 ¥${fmtNum(dailyDefaultSum)}/上班日`;
-    els.kpiTotalExpense.textContent = summary.totalExpense > 0 ? (state.privacyMode ? '-¥***' : `-${fmtMoney(summary.totalExpense)}`) : '¥0';
-    els.kpiExpenseBreakdown.textContent =
-      `早 ¥${fmtNum(summary.totalBreakfast)} · 午 ¥${fmtNum(summary.totalLunch)} · 晚 ¥${fmtNum(summary.totalDinner)} · 交通 ¥${fmtNum(summary.totalTransport)}`;
-
-    els.kpiNetIncome.textContent = fmtMoney(summary.totalNetRemain);
-    els.kpiNetBreakdown.textContent =
-      `= ${s.payday}号发薪 ¥${fmtNum(summary.totalGrossPay)} − 当期花销 ¥${fmtNum(summary.totalExpense)}`;
+    Bank.setCycle(activeCycle);
+    const costs = Bank.summary(activeCycle.startKey, activeCycle.endKey);
+    els.kpiDailyDefaultBadge.textContent = costs ? costs.spentCount + ' 笔 · 按交易日' : '待同步';
+    els.kpiTotalExpense.textContent = costs ? fmtMoney(costs.spent / 100) : '—';
+    els.kpiExpenseBreakdown.textContent = costs
+      ? '交通 ' + fmtMoney(costs.totals.transport / 100) + ' · 餐饮 ' + fmtMoney(costs.totals.food / 100) + ' · 待分类 ' + costs.counts.unknown + ' 笔'
+      : '该周期暂无同步数据';
+    els.kpiNetIncome.textContent = costs ? fmtMoney(summary.totalGrossPay - costs.spent / 100) : '—';
+    els.kpiNetBreakdown.textContent = costs ? '仅扣已同步消费 · 转账和退款单列' : '同步后可查看参考结余';
 
     updateLiveTicker();
     renderCalendar(activeCycle);
@@ -958,9 +901,8 @@
       }
 
       const bottomLeft = [];
-      if (metrics && metrics.totalExpense > 0) {
-        bottomLeft.push(`<span class="micro-exp">花¥${fmtNum(metrics.totalExpense)}</span>`);
-      }
+      const day = Bank.summary(c.dateKey);
+      if (day?.spent) bottomLeft.push('<span class="micro-exp">花' + fmtMoney(day.spent / 100) + '</span>');
       if (metrics && metrics.extra !== 0) {
         const cls = metrics.extra > 0 ? 'micro-extra-pos' : 'micro-extra-neg';
         const sign = metrics.extra > 0 ? '+' : '-';
@@ -991,16 +933,6 @@
     els.calendarGrid.innerHTML = htmlParts.join('');
   }
 
-  function updateFieldHint(el, isManual, defaultVal) {
-    if (isManual) {
-      el.textContent = '已手动改';
-      el.classList.add('manual');
-    } else {
-      el.textContent = `默认¥${fmtNum(defaultVal)}`;
-      el.classList.remove('manual');
-    }
-  }
-
   function renderEditor(activeCycle, skipInputs = false) {
     const selDate = parseDateKey(state.selectedDateKey);
     const todayKey = formatDateKey(getBeijingNow());
@@ -1011,7 +943,7 @@
 
     els.editorBanner.classList.toggle('revision-mode', !isToday);
     els.editorModePill.className = isToday ? 'mode-pill mode-today' : 'mode-pill mode-revision';
-    els.editorModePill.textContent = isToday ? '📍 今日打卡与餐交' : '✏️ 考勤与餐费修订模式';
+    els.editorModePill.textContent = isToday ? '📍 今日打卡' : '✏️ 修订考勤';
     els.btnEditorBackToday.classList.toggle('hidden', isToday);
 
     els.selectedDateTitle.textContent = `${selDate.getMonth() + 1}月${selDate.getDate()}日 ${weekday}`;
@@ -1026,8 +958,6 @@
     els.amWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
     els.pmWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
     els.fullWageBtnText.textContent = `¥${fmtNum(s.fullDayWage)}`;
-    els.chipDefaultTransport.dataset.val = String(s.defaultTransport);
-    els.chipDefaultTransport.textContent = fmtNumRaw(s.defaultTransport);
 
     els.btnPunchAM.classList.toggle('active', rec.am);
     els.btnPunchPM.classList.toggle('active', rec.pm);
@@ -1039,22 +969,18 @@
       : '点击打下午卡';
 
     els.dayWagePreview.textContent = `当日考勤：${fmtMoney(metrics.attendanceWage)}`;
-    els.dayMealTransportPreview.textContent = `花销：${fmtMoney(metrics.totalExpense)}`;
-    els.dayNetPreview.textContent = fmtMoney(metrics.netRemain);
-    els.dayNetPreview.style.color = metrics.netRemain < 0 ? '#e11d48' : '#059669';
-    els.dayTotalSpendHint.textContent = `（工资 ¥${fmtNum(metrics.grossPay)} − 花销 ¥${fmtNum(metrics.totalExpense)}）`;
-
-    updateFieldHint(els.hintBreakfast, rec.breakfastManual, s.defaultBreakfast);
-    updateFieldHint(els.hintLunch, rec.lunchManual, s.defaultLunch);
-    updateFieldHint(els.hintDinner, rec.dinnerManual, s.defaultDinner);
-    updateFieldHint(els.hintTransport, rec.transportManual, s.defaultTransport);
-
+    const day = Bank.summary(state.selectedDateKey);
+    document.getElementById('dayExpenses').textContent = day ? fmtMoney(day.spent / 100) : '—';
+    document.getElementById('dayDetails').textContent = day
+      ? '交通 ' + fmtMoney(day.totals.transport / 100) + ' · 餐饮 ' + fmtMoney(day.totals.food / 100) + ' · 待分类 ' + day.counts.unknown + ' 笔'
+      : '当天暂无同步数据，打卡不产生费用';
+    const old = document.getElementById('legacyCosts');
+    old.hidden = !legacyCost(rec);
+    old.textContent = old.hidden ? '' : '旧版费用 ' + fmtMoney(legacyCost(rec)) + ' 已保留，不重复扣除';
+    els.dayNetPreview.textContent = fmtMoney(metrics.grossPay);
+    els.dayNetPreview.style.color = metrics.grossPay < 0 ? '#e11d48' : '#059669';
+    els.dayTotalSpendHint.textContent = '补贴 / 扣款 ' + fmtMoney(metrics.extra, true);
     if (!skipInputs) {
-      els.inputBreakfast.value = rec.breakfast ? rec.breakfast : (rec.breakfastManual ? '0' : '');
-      els.inputLunch.value = rec.lunch ? rec.lunch : (rec.lunchManual ? '0' : '');
-      els.inputDinner.value = rec.dinner ? rec.dinner : (rec.dinnerManual ? '0' : '');
-      els.inputTransport.value = rec.transport ? rec.transport : (rec.transportManual ? '0' : '');
-
       if (rec.extraAmount < 0) state.extraSign = -1;
       else if (rec.extraAmount > 0) state.extraSign = 1;
       updateExtraSignButtons();
@@ -1062,28 +988,11 @@
       els.inputNote.value = rec.note || '';
     }
 
-    highlightMatchingChips('breakfast', rec.breakfast, rec.breakfastManual);
-    highlightMatchingChips('lunch', rec.lunch, rec.lunchManual);
-    highlightMatchingChips('dinner', rec.dinner, rec.dinnerManual);
-    highlightMatchingChips('transport', rec.transport, rec.transportManual);
   }
 
   function updateExtraSignButtons() {
     els.btnSignPlus.classList.toggle('active-plus', state.extraSign === 1);
     els.btnSignMinus.classList.toggle('active-minus', state.extraSign === -1);
-  }
-
-  function highlightMatchingChips(targetName, val, isManual) {
-    const group = document.querySelector(`.quick-chips[data-target="${targetName}"]`);
-    if (!group) return;
-    const numVal = Number(val) || 0;
-    const rawRec = state.records[state.selectedDateKey];
-    group.querySelectorAll('.chip').forEach((btn) => {
-      const chipVal = Number(btn.dataset.val);
-      const isZeroExplicit = chipVal === 0 && rawRec && isManual && numVal === 0;
-      const isSelected = (chipVal > 0 && chipVal === numVal) || isZeroExplicit;
-      btn.classList.toggle('selected', Boolean(isSelected));
-    });
   }
 
   function setSaveStatus(text, warning = false) {
@@ -1111,7 +1020,7 @@
     const doSend = async () => {
       pendingDayPayload = null;
       try {
-        const res = await fetch('/api/day', {
+        const res = await storageRequest('/api/day', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -1138,7 +1047,7 @@
   }
 
   async function saveSettingsToServer(patch) {
-    const res = await fetch('/api/settings', {
+    const res = await storageRequest('/api/settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch)
@@ -1153,55 +1062,26 @@
     }
   }
 
+  function changeShift(rec, key) {
+    const now = getNowHHMM();
+    for (const part of ['am', 'pm']) {
+      if (key !== part && key !== 'full' && key !== 'clear') continue;
+      rec[part] = key === 'full' || (key === part && !rec[part]);
+      rec[part + 'Time'] = rec[part] ? rec[part + 'Time'] || now : '';
+    }
+  }
+
   function applyPunchChange(mutator) {
     const dateKey = state.selectedDateKey;
     const rec = getDayRecord(dateKey);
-    const hadPunchBefore = rec.am || rec.pm;
-
     mutator(rec);
-
-    const hasPunchNow = rec.am || rec.pm;
-    const s = state.settings;
-
-    if (!hadPunchBefore && hasPunchNow) {
-      if (!rec.breakfastManual) rec.breakfast = s.defaultBreakfast;
-      if (!rec.lunchManual) rec.lunch = s.defaultLunch;
-      if (!rec.dinnerManual) rec.dinner = s.defaultDinner;
-      if (!rec.transportManual) rec.transport = s.defaultTransport;
-    } else if (!hasPunchNow) {
-      if (!rec.breakfastManual) rec.breakfast = 0;
-      if (!rec.lunchManual) rec.lunch = 0;
-      if (!rec.dinnerManual) rec.dinner = 0;
-      if (!rec.transportManual) rec.transport = 0;
-    }
-
     persistDay(dateKey, rec, true);
     renderAll(false);
   }
 
-  function handleFieldInput(changedField) {
+  function handleFieldInput() {
     const dateKey = state.selectedDateKey;
     const rec = getDayRecord(dateKey);
-    const hasPunch = rec.am || rec.pm;
-    const s = state.settings;
-
-    function applyManualInput(inputEl, fieldName, manualFlag, defaultVal) {
-      if (changedField !== fieldName) return;
-      const raw = inputEl.value.trim();
-      if (raw === '') {
-        rec[manualFlag] = false;
-        rec[fieldName] = hasPunch ? defaultVal : 0;
-      } else {
-        rec[manualFlag] = true;
-        rec[fieldName] = Math.max(0, Number(raw) || 0);
-      }
-    }
-
-    applyManualInput(els.inputBreakfast, 'breakfast', 'breakfastManual', s.defaultBreakfast);
-    applyManualInput(els.inputLunch, 'lunch', 'lunchManual', s.defaultLunch);
-    applyManualInput(els.inputDinner, 'dinner', 'dinnerManual', s.defaultDinner);
-    applyManualInput(els.inputTransport, 'transport', 'transportManual', s.defaultTransport);
-
     const extraAbs = Math.max(0, Number(els.inputExtraAbs.value) || 0);
     rec.extraAmount = extraAbs === 0 ? 0 : extraAbs * state.extraSign;
     rec.note = els.inputNote.value;
@@ -1231,7 +1111,9 @@
 
   function togglePrivacyMode() {
     state.privacyMode = !state.privacyMode;
+    Bank.setPrivacy(state.privacyMode);
     renderAll(true);
+    window.dispatchEvent(new Event('salaryprivacy'));
   }
 
   function openQuickWageModal() {
@@ -1286,10 +1168,6 @@
     els.obWorkEnd.value = s.workEndTime || '18:00';
     els.obCycleDay.value = s.cycleStartDay;
     els.obPayday.value = s.payday || 5;
-    els.obBreakfast.value = s.defaultBreakfast;
-    els.obLunch.value = s.defaultLunch;
-    els.obDinner.value = s.defaultDinner;
-    els.obTransport.value = s.defaultTransport;
     els.obGoalTitle.value = s.goalTitle || '攒钱小目标';
     els.obGoalTarget.value = s.goalTarget || 5000;
     els.onboardingModal.classList.remove('hidden');
@@ -1316,13 +1194,9 @@
           <td>${rec.am ? '✓ 已打' : '-'}</td>
           <td>${rec.pm ? '✓ 已打' : '-'}</td>
           <td>${fmtNumRaw(m.units)} 天</td>
-          <td style="font-weight:700;color:#1d4ed8">¥${fmtNum(m.grossPay)}</td>
-          <td>${m.breakfast ? '¥' + fmtNum(m.breakfast) : '-'}</td>
-          <td>${m.lunch ? '¥' + fmtNum(m.lunch) : '-'}</td>
-          <td>${m.dinner ? '¥' + fmtNum(m.dinner) : '-'}</td>
-          <td>${m.transport ? '¥' + fmtNum(m.transport) : '-'}</td>
-          <td class="text-rose">-¥${fmtNum(m.totalExpense)}</td>
-          <td style="font-weight:700;color:${m.netRemain < 0 ? '#e11d48' : '#059669'}">${fmtMoney(m.netRemain)}</td>
+          <td>${fmtMoney(m.attendanceWage)}</td>
+          <td>${fmtMoney(m.extra, true)}</td>
+          <td style="font-weight:700;color:#1d4ed8">${fmtMoney(m.grossPay)}</td>
           <td style="text-align:left;max-width:150px">${escapeHtml(rec.note || '')}</td>
         </tr>
       `);
@@ -1330,20 +1204,16 @@
 
     els.ledgerTableBody.innerHTML = rowsHtml.length > 0
       ? rowsHtml.join('')
-      : `<tr><td colspan="13" style="padding:28px;color:#94a3b8">该计薪周期暂无打卡记录</td></tr>`;
+      : `<tr><td colspan="9" style="padding:28px;color:#94a3b8">该计薪周期暂无打卡记录</td></tr>`;
 
     const s = calcRangeSummary(activeCycle.days);
     els.ledgerTableFoot.innerHTML = `
       <tr>
         <td colspan="4">周期合计（${paydayDate.getMonth() + 1}月${paydayDate.getDate()}日应发：¥${fmtNum(s.totalGrossPay)}）</td>
         <td>${fmtNumRaw(s.totalUnits)} 天</td>
-        <td style="color:#1d4ed8">¥${fmtNum(s.totalGrossPay)}</td>
-        <td>¥${fmtNum(s.totalBreakfast)}</td>
-        <td>¥${fmtNum(s.totalLunch)}</td>
-        <td>¥${fmtNum(s.totalDinner)}</td>
-        <td>¥${fmtNum(s.totalTransport)}</td>
-        <td class="text-rose">-¥${fmtNum(s.totalExpense)}</td>
-        <td>${fmtMoney(s.totalNetRemain)}</td>
+        <td>${fmtMoney(s.totalAttendanceWage)}</td>
+        <td>${fmtMoney(s.totalExtra, true)}</td>
+        <td style="color:#1d4ed8">${fmtMoney(s.totalGrossPay)}</td>
         <td></td>
       </tr>
     `;
@@ -1351,15 +1221,14 @@
     els.ledgerModal.classList.remove('hidden');
   }
 
-  function exportCurrentCycleCSV() {
-    const activeCycle = getCycleRange(state.cycleAnchor, state.settings.cycleStartDay);
+  function exportCurrentCycleCSV(anchor) {
+    const activeCycle = getCycleRange(anchor?.year != null ? anchor : state.cycleAnchor, state.settings.cycleStartDay);
     const paydayDate = getPaydayForCycle(activeCycle, state.settings.payday || 5);
     const s = calcRangeSummary(activeCycle.days);
     const headers = [
       '日期', '星期', '农历', '上午打卡', '下午打卡', '出勤天数',
       '考勤工资(元)', '工资补贴扣款(元)', '应发工资(元)',
-      '早餐(元)', '午餐(元)', '晚餐(元)', '交通费(元)', '当日总花销(元)',
-      '扣花销净剩(元)', '备注'
+      '备注'
     ];
     const lines = [headers.join(',')];
 
@@ -1375,8 +1244,6 @@
         key, wk, lunar.fullText,
         rec.am ? '是' : '否', rec.pm ? '是' : '否',
         fmtNumRaw(m.units), fmtNumRaw(m.attendanceWage), fmtNumRaw(m.extra), fmtNumRaw(m.grossPay),
-        fmtNumRaw(m.breakfast), fmtNumRaw(m.lunch), fmtNumRaw(m.dinner), fmtNumRaw(m.transport),
-        fmtNumRaw(m.totalExpense), fmtNumRaw(m.netRemain),
         `"${String(rec.note || '').replace(/"/g, '""')}"`
       ].join(','));
     }
@@ -1386,8 +1253,7 @@
       `${activeCycle.startKey}至${activeCycle.endKey}`, '',
       `全天${s.fullDays}天`, `单半天${s.singleHalfCount}次`,
       fmtNumRaw(s.totalUnits), fmtNumRaw(s.totalAttendanceWage), fmtNumRaw(s.totalExtra), fmtNumRaw(s.totalGrossPay),
-      fmtNumRaw(s.totalBreakfast), fmtNumRaw(s.totalLunch), fmtNumRaw(s.totalDinner), fmtNumRaw(s.totalTransport),
-      fmtNumRaw(s.totalExpense), fmtNumRaw(s.totalNetRemain), ''
+      ''
     ].join(','));
 
     const csvContent = '\uFEFF' + lines.join('\r\n');
@@ -1484,12 +1350,18 @@
 
     // 皮肤与人偶配置中心交互（点击小人偶招手互动，点击配置按钮打开弹窗）
     els.btnOpenSkinModal.addEventListener('click', openSkinModal);
+    els.btnTickerMascotClick.title = '点击桌宠看今日消费，点击气泡打开今日账本';
     els.btnTickerMascotClick.addEventListener('click', (e) => {
+      if (e.target.closest('#tickerSpeechBubble')) {
+        Bank.viewDay(Money.localTime(Date.now()).slice(0, 10));
+        return;
+      }
       if (e.target.closest('#tickerMascotStage')) {
         spriteInteractIdx = (spriteInteractIdx + 1) % INTERACT_QUOTES.length;
         spriteInteractAction = (spriteInteractIdx % 2 === 0) ? 'wave' : 'jump';
-        spriteInteractQuote = INTERACT_QUOTES[spriteInteractIdx];
-        spriteInteractUntilMs = Date.now() + 2200;
+        const report = !state.privacyMode && !state.demoTickerActive && state.settings.showSpeechBubble !== false;
+        spriteInteractQuote = report ? Bank.petText() : INTERACT_QUOTES[spriteInteractIdx];
+        spriteInteractUntilMs = Date.now() + (report ? 5500 : 2200);
         spriteFrameIdx = 0;
         updateLiveTicker();
         return;
@@ -1516,7 +1388,7 @@
             reader.onerror = reject;
             reader.readAsDataURL(file);
           });
-          const res = await fetch('/api/upload-mascot', {
+          const res = await storageRequest('/api/upload-mascot', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ slot, dataUrl })
@@ -1530,7 +1402,7 @@
           renderSkinStudioModal();
           renderAll(true);
         } catch (err) {
-          alert(err.message || '图片上传失败');
+          if (storageReady) alert(err.message || '图片上传失败');
         } finally {
           e.target.value = '';
         }
@@ -1540,7 +1412,7 @@
     document.querySelectorAll('[data-clear-slot]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const slot = btn.dataset.clearSlot;
-        const res = await fetch('/api/upload-mascot', {
+        const res = await storageRequest('/api/upload-mascot', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ slot, clear: true })
@@ -1618,10 +1490,6 @@
         workEndTime: els.obWorkEnd.value || '18:00',
         cycleStartDay: Math.min(28, Math.max(1, parseInt(els.obCycleDay.value, 10) || 25)),
         payday: Math.min(28, Math.max(1, parseInt(els.obPayday.value, 10) || 5)),
-        defaultBreakfast: Number(els.obBreakfast.value) || 0,
-        defaultLunch: Number(els.obLunch.value) || 0,
-        defaultDinner: Number(els.obDinner.value) || 0,
-        defaultTransport: Number(els.obTransport.value) || 0,
         goalTitle: els.obGoalTitle.value.trim() || '攒钱小目标',
         goalTarget: Math.max(1, Number(els.obGoalTarget.value) || 5000),
         goalEnabled: true,
@@ -1675,105 +1543,43 @@
       renderAll(false);
     });
 
-    els.btnPunchAM.addEventListener('click', () => {
-      applyPunchChange((rec) => {
-        rec.am = !rec.am;
-        rec.amTime = rec.am ? getNowHHMM() : '';
-      });
-    });
+    for (const [key, button] of Object.entries({ am: els.btnPunchAM, pm: els.btnPunchPM,
+      full: els.btnPunchFullDay, clear: els.btnClearPunchOnly })) {
+      button.addEventListener('click', () => applyPunchChange(rec => changeShift(rec, key)));
+    }
 
-    els.btnPunchPM.addEventListener('click', () => {
-      applyPunchChange((rec) => {
-        rec.pm = !rec.pm;
-        rec.pmTime = rec.pm ? getNowHHMM() : '';
-      });
-    });
-
-    els.btnPunchFullDay.addEventListener('click', () => {
-      applyPunchChange((rec) => {
-        const nowStr = getNowHHMM();
-        rec.am = true;
-        rec.pm = true;
-        if (!rec.amTime) rec.amTime = nowStr;
-        if (!rec.pmTime) rec.pmTime = nowStr;
-      });
-    });
-
-    els.btnClearPunchOnly.addEventListener('click', () => {
-      applyPunchChange((rec) => {
-        rec.am = false;
-        rec.pm = false;
-        rec.amTime = '';
-        rec.pmTime = '';
-      });
-    });
-
-    els.btnApplyDefaultMeals.addEventListener('click', () => {
-      const dateKey = state.selectedDateKey;
-      const rec = getDayRecord(dateKey);
-      const s = state.settings;
-      rec.breakfast = s.defaultBreakfast;
-      rec.lunch = s.defaultLunch;
-      rec.dinner = s.defaultDinner;
-      rec.transport = s.defaultTransport;
-      rec.breakfastManual = false;
-      rec.lunchManual = false;
-      rec.dinnerManual = false;
-      rec.transportManual = false;
-      persistDay(dateKey, rec, true);
-      renderAll(false);
-    });
-
-    els.inputBreakfast.addEventListener('input', () => handleFieldInput('breakfast'));
-    els.inputLunch.addEventListener('input', () => handleFieldInput('lunch'));
-    els.inputDinner.addEventListener('input', () => handleFieldInput('dinner'));
-    els.inputTransport.addEventListener('input', () => handleFieldInput('transport'));
-    els.inputExtraAbs.addEventListener('input', () => handleFieldInput('extra'));
-    els.inputNote.addEventListener('input', () => handleFieldInput('note'));
-
-    document.querySelectorAll('.quick-chips').forEach((group) => {
-      group.addEventListener('click', (e) => {
-        const chip = e.target.closest('.chip');
-        if (!chip) return;
-        const target = group.dataset.target;
-        const val = Number(chip.dataset.val) || 0;
-        const dateKey = state.selectedDateKey;
-        const rec = getDayRecord(dateKey);
-
-        if (target === 'breakfast') { rec.breakfast = val; rec.breakfastManual = true; }
-        else if (target === 'lunch') { rec.lunch = val; rec.lunchManual = true; }
-        else if (target === 'dinner') { rec.dinner = val; rec.dinnerManual = true; }
-        else if (target === 'transport') { rec.transport = val; rec.transportManual = true; }
-        persistDay(dateKey, rec, true);
-        renderAll(false);
-      });
-    });
+    document.getElementById('showDayBook').onclick = () => Bank.viewDay(state.selectedDateKey);
+    els.inputExtraAbs.addEventListener('input', handleFieldInput);
+    els.inputNote.addEventListener('input', handleFieldInput);
 
     els.btnSignPlus.addEventListener('click', () => {
       state.extraSign = 1;
       updateExtraSignButtons();
-      handleFieldInput('extra');
+      handleFieldInput();
     });
 
     els.btnSignMinus.addEventListener('click', () => {
       state.extraSign = -1;
       updateExtraSignButtons();
-      handleFieldInput('extra');
+      handleFieldInput();
     });
 
     els.btnResetDayAll.addEventListener('click', async () => {
       const dateKey = state.selectedDateKey;
       if (!state.records[dateKey]) return;
-      delete state.records[dateKey];
-      await persistDay(dateKey, getDayRecord(dateKey), true);
+      const rec = getDayRecord(dateKey);
+      Object.assign(rec, { am: false, pm: false, amTime: '', pmTime: '', extraAmount: 0, note: '' });
+      await persistDay(dateKey, rec, true);
       renderAll(false);
     });
 
     els.btnShowLedger.addEventListener('click', openLedgerModal);
 
-    els.btnOpenDataDir.addEventListener('click', async () => {
-      await fetch('/api/open-data-dir', { method: 'POST' });
-    });
+    const openDataDir = () => fetch('/api/open-data-dir', { method: 'POST' });
+    els.btnOpenDataDir.addEventListener('click', openDataDir);
+    document.getElementById('btnStorageFolder').addEventListener('click', openDataDir);
+    document.getElementById('btnStorageRetry').addEventListener('click', () => window.location.reload());
+    document.getElementById('storageProblem').addEventListener('cancel', (event) => event.preventDefault());
 
     els.btnOpenSettings.addEventListener('click', () => {
       const s = state.settings;
@@ -1782,10 +1588,6 @@
       els.setWorkStart.value = s.workStartTime || '09:00';
       els.setWorkEnd.value = s.workEndTime || '18:00';
       els.setTimezone.value = s.timezoneMode || 'UTC+8';
-      els.setDefaultBreakfast.value = s.defaultBreakfast;
-      els.setDefaultLunch.value = s.defaultLunch;
-      els.setDefaultDinner.value = s.defaultDinner;
-      els.setDefaultTransport.value = s.defaultTransport;
       els.setCycleDay.value = s.cycleStartDay;
       els.setPayday.value = s.payday || 5;
       els.settingsModal.classList.remove('hidden');
@@ -1810,10 +1612,6 @@
         workStartTime: els.setWorkStart.value || '09:00',
         workEndTime: els.setWorkEnd.value || '18:00',
         timezoneMode: els.setTimezone.value || 'UTC+8',
-        defaultBreakfast: Number(els.setDefaultBreakfast.value) || 0,
-        defaultLunch: Number(els.setDefaultLunch.value) || 0,
-        defaultDinner: Number(els.setDefaultDinner.value) || 0,
-        defaultTransport: Number(els.setDefaultTransport.value) || 0,
         cycleStartDay: Math.min(28, Math.max(1, parseInt(els.setCycleDay.value, 10) || 25)),
         payday: Math.min(28, Math.max(1, parseInt(els.setPayday.value, 10) || 5))
       });
@@ -1829,20 +1627,32 @@
       try {
         const text = await file.text();
         const parsed = JSON.parse(text);
-        const res = await fetch('/api/import', {
+        if (!parsed?.records || typeof parsed.records !== 'object' || Array.isArray(parsed.records)) {
+          throw new Error('请选择有效的备份 JSON 文件');
+        }
+        const dates = Object.keys(parsed.records);
+        const overlap = dates.filter(date => Object.hasOwn(state.records, date)).length;
+        const settingsHint = parsed.settings ? '同时会更新工资和其他设置。' : '';
+        if (!window.confirm(`备份包含 ${dates.length} 天记录，其中 ${overlap} 天与当前记录重叠。\n同一天的记录会以备份为准。${settingsHint}\n导入前会自动备份当前文件。是否继续？`)) return;
+        const res = await storageRequest('/api/import', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(parsed)
         });
-        if (!res.ok) throw new Error('导入失败');
         const data = await res.json();
+        if (!res.ok) {
+          if (storageReady) alert(data.error || '导入失败');
+          return;
+        }
         state.settings = data.settings;
         state.records = data.records;
+        setTimezoneMode(state.settings.timezoneMode || 'UTC+8');
+        state.cycleAnchor = getCycleAnchorForDate(parseDateKey(state.selectedDateKey), state.settings.cycleStartDay);
         saveLocalMirror();
         renderAll(false);
         openLedgerModal();
       } catch (_) {
-        alert('导入失败：请选择有效的备份 JSON 文件');
+        if (storageReady) alert('导入失败：请选择有效的备份 JSON 文件');
       } finally {
         e.target.value = '';
       }
@@ -1864,7 +1674,7 @@
   }
 
   function notifyCloseAndSave() {
-    if (hasSentCloseBeacon) return;
+    if (hasSentCloseBeacon || !storageReady) return;
     hasSentCloseBeacon = true;
     if (saveTimer) {
       clearTimeout(saveTimer);
@@ -1879,7 +1689,7 @@
   function setupWindowLifecycle() {
     try {
       const es = new EventSource('/api/events');
-      es.onopen = () => { flushDirtyQueueToServer(); };
+      es.onopen = () => { if (storageReady) flushDirtyQueueToServer(); };
     } catch (_) {}
     window.addEventListener('beforeunload', notifyCloseAndSave);
     window.addEventListener('pagehide', notifyCloseAndSave);
@@ -1888,6 +1698,7 @@
   async function init() {
     bindEvents();
     setupWindowLifecycle();
+    window.addEventListener('ledgerchange', () => { if (storageReady) renderAll(true); });
 
     try {
       const mirrorRaw = localStorage.getItem(LOCAL_MIRROR_KEY);
@@ -1899,7 +1710,8 @@
     } catch (_) {}
 
     try {
-      const res = await fetch('/api/state');
+      const res = await storageRequest('/api/state');
+      if (res.status === 503) return;
       if (res.ok) {
         const data = await res.json();
         state.settings = { ...state.settings, ...(data.settings || {}) };
@@ -1914,12 +1726,14 @@
         saveLocalMirror();
         if (Object.keys(dirty).length > 0) {
           await flushDirtyQueueToServer();
+          if (document.getElementById('storageProblem').open) return;
         }
       }
     } catch (err) {
       console.error('Failed to load initial state:', err);
     }
 
+    storageReady = true;
     setTimezoneMode(state.settings.timezoneMode || 'UTC+8');
     const now = getBeijingNow();
     state.selectedDateKey = formatDateKey(now);
@@ -1936,5 +1750,21 @@
     setInterval(updateLiveTicker, 100);
   }
 
-  init();
+  window.Attendance = {
+    ready: init(), get settings() { return state.settings; }, get privacy() { return state.privacyMode; },
+    get dates() { return Object.keys(state.records); }, getDayRecord, calcDayMetrics, calcRangeSummary,
+    getPaydayForCycle, changeShift, togglePrivacyMode, exportCurrentCycleCSV, exportAllBackupJSON,
+    get progress() { return liveProgress; },
+    matches(key, record) { return JSON.stringify(state.records[key]) === JSON.stringify(record); },
+    update(data) {
+      if (!storageReady || pendingDayPayload || Object.keys(loadDirtyQueue()).length) return false;
+      state.settings = data.settings;
+      state.records = data.records;
+      setTimezoneMode(state.settings.timezoneMode || 'UTC+8');
+      saveLocalMirror();
+      renderAll(true);
+      return true;
+    },
+    get readyToWrite() { return storageReady && !pendingDayPayload && !Object.keys(loadDirtyQueue()).length; }
+  };
 })();

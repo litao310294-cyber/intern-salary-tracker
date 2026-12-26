@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server.js --daemon",
+    "test": "node --test test/storage.test.js test/mail.test.js",
     "build": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/build.ps1",
     "shortcut": "powershell -NoProfile -ExecutionPolicy Bypass -File launcher/create-shortcut.ps1"
   },

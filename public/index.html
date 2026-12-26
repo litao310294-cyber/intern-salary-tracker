@@ -2,21 +2,240 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>薪动打卡 · AI 桌宠考勤算薪助手</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07775B" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="薪动打卡" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>薪动打卡 · 考勤算薪与收支记账</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="/bank.css" />
+  <link rel="stylesheet" href="/mobile.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <div id="mobileApp" class="mobile-app" hidden></div>
+  <header class="app-nav">
+    <div class="app-nav-inner">
+      <div class="brand-icon">¥</div><h1>薪动打卡</h1>
+      <button id="backMobile" hidden>手机版</button>
+      <nav aria-label="功能切换">
+        <a href="#attendance" id="attendanceTab" aria-current="page">考勤算薪</a>
+        <a href="#ledger" id="ledgerTab">收支记账</a>
+      </nav>
+      <button class="sync-link" id="syncLink" title="前往收支记账"><i></i><span>正在检查同步状态</span></button>
+      <button class="btn btn-ghost" id="btnPrivacyToggle" title="Alt + H">
+        <span id="privacyIcon">👁</span> <span id="privacyBtnText">隐藏金额</span>
+      </button>
+    </div>
+  </header>
+  <main id="bankView" hidden>
+    <div class="heading">
+      <div>
+        <h1>收支账本</h1>
+        <p>招商银行一卡通 · 仅统计已同步的通知，普通转入暂计工资，退款单列。</p>
+      </div>
+      <div class="actions">
+        <span id="checked"></span>
+        <button id="sync" class="primary" disabled>
+          <svg viewBox="0 0 24 24"><path d="M20 10A8 8 0 0 0 6 6L3 9m0-6v6h6M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6"/></svg>
+          <span>立即同步</span>
+        </button>
+      </div>
+    </div>
+    <div id="error" role="alert" hidden></div>
+    <p id="ledgerUpgrade" hidden>当前服务仍是旧版本。请关闭所有薪动打卡主窗口，稍等几秒后从桌面重新打开，即可保存二级分类和提醒设置。</p>
+    <div class="period row">
+      <div class="filters" aria-label="账本时间范围">
+        <button data-period="today">今天</button><button data-period="yesterday">昨天</button>
+        <button data-period="month">本月</button><button data-period="cycle">计薪期</button><button data-period="all">全部日期</button>
+      </div>
+      <span id="periodLabel"></span><input id="bankDate" aria-label="选择日期" type="date">
+    </div>
+    <div class="overview">
+      <section class="balance">
+        <svg class="art" viewBox="0 0 210 150" aria-hidden="true">
+          <defs><path id="wave" d="M-30 165C115 155 55 25 240 5"/></defs>
+          <use href="#wave"/><use href="#wave" y="8"/><use href="#wave" y="16"/><use href="#wave" y="24"/>
+          <use href="#wave" y="32"/><use href="#wave" y="40"/><use href="#wave" y="48"/><use href="#wave" y="56"/>
+          <use href="#wave" y="64"/><use href="#wave" y="72"/><use href="#wave" y="80"/><use href="#wave" y="88"/>
+        </svg>
+        <h2>最近通知余额</h2>
+        <strong id="balance">—</strong>
+        <small id="balanceSource">等待含余额的通知</small>
+      </section>
+      <section>
+        <h2><i class="in">↙</i>银行入账</h2>
+        <strong id="credits">—</strong>
+        <small id="creditHint">含转入和退款</small>
+      </section>
+      <section>
+        <h2><i class="out">↗</i>银行出账</h2>
+        <strong id="debits">—</strong>
+        <small id="debitHint">含消费和转出</small>
+      </section>
+      <section class="purchases"><h2>实际消费</h2><strong id="expenses">—</strong><small id="spendHint">不含转账，退款单列</small></section>
+    </div>
+    <section id="categoryPanel" aria-labelledby="categoryHeading">
+      <div class="row">
+        <div class="category-title">
+          <h2 id="categoryHeading">消费分类</h2>
+          <span id="categoryInfo"></span>
+        </div>
+        <div class="category-title">
+          <button id="showLarge"></button>
+          <button id="setLarge" class="subtle">设置提醒</button>
+          <button id="allSpending" class="subtle">全部消费</button>
+        </div>
+      </div>
+      <div id="groupGrid" aria-label="消费大类"></div>
+      <div id="detailGrid" aria-label="消费小类" hidden></div>
+      <form id="limitForm" hidden>
+        <label for="largeInput">单笔消费达到（元）</label>
+        <input type="number" id="largeInput" min="0" max="1000000" required step="0.01">
+        <button class="primary" type="submit" id="saveLimit">保存</button>
+        <button type="button" class="subtle" id="cancelLimit">取消</button>
+        <small>填 0 关闭。只在账本中标记，不影响付款。</small>
+      </form>
+    </section>
+    <div class="content">
+      <aside>
+        <div id="salarySummary" hidden>
+          <div class="row"><h2 id="salaryHeading">本月工资入账</h2><button class="subtle" id="showSalary">查看</button></div>
+          <strong id="salaryAmount"></strong>
+          <p id="salaryHint"></p>
+          <div class="row salary-line"><span id="salarySpendLabel">本月消费</span><b id="salarySpend"></b></div>
+          <div class="row salary-line" id="salaryDiff"><span id="salaryDiffLabel"></span><b id="salaryDiffAmount"></b></div>
+          <button id="reviewSpending" hidden>查看消费并补备注 →</button>
+        </div>
+        <div id="categories" hidden>
+          <div class="row"><h2>支出排行</h2><button id="clearCategory" class="subtle">全部明细</button></div>
+          <div id="categoryRows"></div>
+          <p id="categoryTip"></p>
+        </div>
+        <details id="mailSettings" open>
+          <summary class="row"><h2>邮箱同步</h2><span id="badge" class="badge">检查中</span></summary>
+
+        <form id="login" autocomplete="off" hidden>
+          <label for="email">QQ 号或邮箱地址</label>
+          <input id="email" type="text" placeholder="输入 QQ 号即可" maxlength="80" required spellcheck="false">
+          <label for="code">IMAP 授权码</label>
+          <input id="code" type="password" placeholder="请勿填写 QQ 登录密码" maxlength="80" required autocomplete="new-password">
+          <details>
+            <summary>如何获取授权码？</summary>
+            <p>登录网页版 QQ 邮箱，打开「设置」中的「账号与安全」，在「安全设置」中开启 IMAP/SMTP 服务，按提示生成授权码。仅在本窗口输入。</p>
+          </details>
+          <label id="rememberLabel" class="remember" hidden>
+            <input type="checkbox" id="remember">记住登录，使用 Windows 账户加密
+          </label>
+          <button class="primary" id="connect" disabled>连接并同步</button>
+        </form>
+        <div id="linked" hidden>
+          <h3 id="account"></h3>
+          <p id="saved"></p>
+          <p id="last" role="status"></p>
+          <p id="next"></p>
+        </div>
+        <button class="subtle" id="disconnect" hidden>断开并清除登录</button>
+        <div class="rules">
+          <h3>
+            <svg viewBox="0 0 24 24"><path d="M12 2L3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6Z"/><path d="M8 12l3 3 5-6"/></svg>
+            只读同步
+          </h3>
+          <p>首次回查最近 7 天，软件运行时每 5 分钟检查一次，重新打开后补收。</p>
+          <p>仅匹配收件箱里的「一卡通账户变动通知」。交易明细保存在本机，不保存邮件原文。</p>
+          <small>95555@message.cmbchina.com</small>
+        </div>
+        </details>
+      </aside>
+      <section class="ledger">
+        <div id="sourcePrompt" hidden>
+          <div><b id="sourceQuestion"></b><p>所有日期的未确认转入已暂计工资。本人转账可改为「转账」。</p></div>
+          <button id="reviewSources">核对来源</button>
+        </div>
+        <div class="row">
+          <h2>交易明细 <small id="count"></small></h2>
+          <div class="filters" aria-label="筛选交易">
+            <button data-filter="all" aria-pressed="true">全部</button>
+            <button data-filter="in" aria-pressed="false">入账</button>
+            <button data-filter="out" aria-pressed="false">出账</button>
+            <button data-filter="salary" aria-pressed="false">工资</button>
+            <button data-filter="source" aria-pressed="false">待确认</button>
+            <button data-filter="unknown" aria-pressed="false">待分类</button>
+            <button data-filter="pending" aria-pressed="false">待核对</button>
+          </div>
+        </div>
+        <div id="empty">
+          <svg viewBox="0 0 96 80" aria-hidden="true">
+            <circle cx="48" cy="40" r="38" fill="#e7f5ef" stroke="none"/>
+            <path d="M20 34L48 14L76 34V62H20Z" fill="#a6dccc"/>
+            <rect x="29" y="20" width="38" height="36" rx="4" fill="white"/>
+            <path d="M38 30h20M38 37h13"/>
+            <path d="M20 34L48 51L76 34V61Q76 65 72 65H24Q20 65 20 61Z" fill="#c4ebde"/>
+            <path d="M21 63L41 48M75 63L55 48"/>
+          </svg>
+          <h3 id="emptyTitle">连接邮箱，查看银行卡流水</h3>
+          <p id="emptyText">已有的转账通知也会同步，无需再发起转账。</p>
+        </div>
+        <div id="transactions" hidden>
+          <table>
+            <thead><tr><th>交易时间</th><th>支付渠道 / 摘要</th><th>分类 / 来源</th><th>变动金额</th><th>余额</th><th>操作</th></tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <button id="more" class="subtle" hidden>显示更多</button>
+        </div>
+        <footer>按北京时间统计。待分类扣款计入消费，待核对通知不计收支。修改分类和备注仅影响本机账本。</footer>
+      </section>
+    </div>
+    <dialog id="entryDialog" aria-labelledby="editHeading">
+      <form id="entryForm" autocomplete="off">
+        <div class="row">
+          <h2 id="editHeading">编辑这笔交易</h2>
+          <button id="closeEditor" class="subtle" type="button" aria-label="关闭编辑">✕</button>
+        </div>
+        <p id="editPrivate" hidden>已隐藏交易信息，按 Alt + H 恢复编辑。</p>
+        <div id="editFields">
+          <div class="original">
+            <div class="row"><b id="editOriginal"></b><strong id="editAmount"></strong></div>
+            <small id="editTime"></small>
+          </div>
+          <div id="editClass">
+            <div id="quickPicks" hidden aria-label="常用消费分类"></div>
+            <div class="edit-choices">
+              <div><label id="editCategoryLabel" for="editCategory">大类</label><select id="editCategory"></select></div>
+              <div id="editDetailWrap"><label for="editDetail">小类</label><select id="editDetail"></select></div>
+            </div>
+            <div id="merchantWrap" hidden>
+              <label for="merchantAction">同名商户</label>
+              <select id="merchantAction"></select>
+              <small id="merchantHint"></small>
+            </div>
+          </div>
+          <p id="editTip"></p>
+          <label for="editTitle" id="editTitleLabel">自定义名称（选填）</label>
+          <input id="editTitle" type="text" maxlength="48">
+          <label for="editNote">备注（选填）</label>
+          <textarea id="editNote" maxlength="240" rows="3" placeholder="补充用途、转账原因或超出工资的说明"></textarea>
+          <p id="editError" role="alert" hidden></p>
+          <div class="row editActions">
+            <button class="subtle" type="button" id="clearEdit">恢复原记录</button>
+            <button class="subtle" type="button" id="cancelEdit">取消</button>
+            <button class="primary" type="submit" id="saveEdit">保存修改</button>
+          </div>
+        </div>
+      </form>
+    </dialog>
+  </main>
+
+  <div class="app-shell" id="attendanceView">
     <!-- 顶部导航栏：品牌 + 醒目实习日薪快捷接口 + 悬浮条/老板键/工具 -->
     <header class="topbar">
       <div class="brand-area">
         <div class="brand">
-          <div class="brand-icon">¥</div>
           <div>
             <div class="brand-title-row">
-              <h1 class="brand-title">薪动打卡</h1>
               <button type="button" class="wage-quick-pill" id="btnQuickWage" title="点击快速修改每日实习工资与上下班时间">
                 <span>💼 实习日薪：</span>
                 <strong id="topDailyWageText">¥200/天</strong>
@@ -25,20 +244,18 @@
                 <span class="edit-pen">✎ 设置日薪</span>
               </button>
             </div>
-            <p class="brand-subtitle" id="ruleSummaryText">计薪周期：每月25日 — 次月24日 · 每月5日发工资 · 打卡默认：早¥10 午¥20 晚¥15 交通¥6</p>
+            <p class="brand-subtitle" id="ruleSummaryText">计薪周期：每月25日 — 次月24日 · 每月5日发工资</p>
           </div>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost btn-demo-ticker" id="btnToggleDemo" title="预览按秒计薪进度">▶ 演示跳钱</button>
         <button class="btn btn-float-capsule" id="btnLaunchWidget" title="缩成类似输入法的桌面置顶无边框小胶囊，实时看每秒涨钱">
           <span>📌</span> 桌面悬浮小条
         </button>
         <button class="btn btn-skin-studio" id="btnOpenSkinModal" title="切换悬浮条主题皮肤、上传自定义人偶 GIF/PNG 动图与设置台词气泡">
           <span>🎨</span> 皮肤/人偶
-        </button>
-        <button class="btn btn-ghost" id="btnPrivacyToggle" title="老板键：一键隐藏/恢复所有敏感金额（快捷键 Alt + H）">
-          <span id="privacyIcon">👁</span> <span id="privacyBtnText">隐藏金额</span>
         </button>
         <button class="btn btn-primary-soft" id="btnShowLedger" title="查看当期每日明细并导出 Excel 表格">
           <span>📋</span> 明细/导出
@@ -52,7 +269,7 @@
       </div>
     </header>
 
-    <!-- 实时按秒跳钱状态栏 + 伴生人偶与气泡 + 饭钱回本提示 + 攒钱小目标进度条 -->
+    <!-- 实时按秒跳钱状态栏 + 伴生人偶与气泡 + 班次进度 + 攒钱小目标进度条 -->
     <section class="live-ticker-bar skin-whale" id="liveTickerBar">
       <div class="ticker-left">
         <div class="ticker-mascot-wrap" id="btnTickerMascotClick" title="点击配置人偶动作与皮肤">
@@ -66,11 +283,8 @@
           <span class="live-rate-hint" id="liveRateHint">（+¥0.37/分钟）</span>
         </div>
         <div class="breakeven-pill" id="breakevenPill">
-          🍜 正在赚今日餐交回本线...
+          正在读取班次进度…
         </div>
-        <button type="button" class="btn-demo-ticker" id="btnToggleDemo" title="下班时间也能一键预览每秒跳钱与回本动画（适合拍视频演示）">
-          ▶ 演示跳钱
-        </button>
       </div>
 
       <div class="goal-box" id="goalBox">
@@ -133,20 +347,20 @@
 
         <div class="kpi-card">
           <div class="kpi-header">
-            <span class="kpi-title">🍱 当期三餐与交通总花销</span>
-            <span class="kpi-badge badge-amber" id="kpiDailyDefaultBadge">默认 ¥51/上班日</span>
+            <span class="kpi-title">当期已记消费</span>
+            <span class="kpi-badge badge-amber" id="kpiDailyDefaultBadge">银行账本</span>
           </div>
           <div class="kpi-value text-rose" id="kpiTotalExpense">¥0</div>
-          <div class="kpi-sub" id="kpiExpenseBreakdown">早 ¥0 · 午 ¥0 · 晚 ¥0 · 交通 ¥0</div>
+          <div class="kpi-sub" id="kpiExpenseBreakdown">按交易日期汇总</div>
         </div>
 
         <div class="kpi-card kpi-card-highlight">
           <div class="kpi-header">
-            <span class="kpi-title">🏦 扣花销后净剩（实际结余）</span>
-            <span class="kpi-badge badge-light">发薪 - 花销</span>
+            <span class="kpi-title">当期参考结余</span>
+            <span class="kpi-badge badge-light">应发 − 消费</span>
           </div>
           <div class="kpi-value" id="kpiNetIncome">¥0</div>
-          <div class="kpi-sub" id="kpiNetBreakdown">= 应发 ¥0 − 当期花销 ¥0</div>
+          <div class="kpi-sub" id="kpiNetBreakdown">仅包含已记消费，退款单列</div>
         </div>
       </div>
     </section>
@@ -162,7 +376,7 @@
             <span class="legend-item"><i class="badge-mini rest">休</i>法定假</span>
             <span class="legend-item"><i class="badge-mini work">班</i>调休</span>
           </div>
-          <span class="calendar-tip">💡 点任意日期即可打卡或单独修订某天餐费与考勤</span>
+          <span class="calendar-tip">选择日期可补卡或查看当天消费</span>
         </div>
 
         <div class="weekday-header">
@@ -181,7 +395,7 @@
       <aside class="editor-panel" id="editorPanel">
         <div class="editor-mode-banner" id="editorBanner">
           <div class="editor-mode-left">
-            <span class="mode-pill mode-today" id="editorModePill">📍 今日打卡与餐交</span>
+            <span class="mode-pill mode-today" id="editorModePill">📍 今日打卡</span>
             <h2 class="selected-date-title" id="selectedDateTitle">12月1日 星期二</h2>
             <p class="selected-date-lunar" id="selectedDateLunar">2026年 · 农历十月廿三 · 属于当前周期</p>
           </div>
@@ -220,98 +434,6 @@
           </div>
         </div>
 
-        <div class="panel-block expense-block">
-          <div class="block-title-row">
-            <span class="block-title">🍱 当日三餐与交通（打卡自动填固定值）</span>
-            <div style="display:flex;align-items:center;gap:6px">
-              <button type="button" class="btn-reset-defaults" id="btnApplyDefaultMeals" title="将当天三餐与交通一键恢复为固定默认值">恢复默认</button>
-              <span class="day-expense-preview" id="dayMealTransportPreview">花销：¥0</span>
-            </div>
-          </div>
-
-          <div class="expense-row">
-            <div class="expense-head">
-              <label class="expense-label" for="inputBreakfast">
-                🥟 早餐 <small class="auto-tag" id="hintBreakfast">默认¥10</small>
-              </label>
-              <div class="currency-input currency-sm">
-                <span>¥</span>
-                <input type="number" step="0.5" min="0" placeholder="0" id="inputBreakfast" />
-              </div>
-            </div>
-            <div class="quick-chips" data-target="breakfast">
-              <button type="button" class="chip" data-val="0">0</button>
-              <button type="button" class="chip" data-val="3">3</button>
-              <button type="button" class="chip" data-val="5">5</button>
-              <button type="button" class="chip" data-val="8">8</button>
-              <button type="button" class="chip" data-val="10">10</button>
-              <button type="button" class="chip" data-val="12">12</button>
-            </div>
-          </div>
-
-          <div class="expense-row">
-            <div class="expense-head">
-              <label class="expense-label" for="inputLunch">
-                🍜 午餐 <small class="auto-tag" id="hintLunch">默认¥20</small>
-              </label>
-              <div class="currency-input currency-sm">
-                <span>¥</span>
-                <input type="number" step="0.5" min="0" placeholder="0" id="inputLunch" />
-              </div>
-            </div>
-            <div class="quick-chips" data-target="lunch">
-              <button type="button" class="chip" data-val="0">0</button>
-              <button type="button" class="chip" data-val="12">12</button>
-              <button type="button" class="chip" data-val="14">14</button>
-              <button type="button" class="chip" data-val="16">16</button>
-              <button type="button" class="chip" data-val="18">18</button>
-              <button type="button" class="chip" data-val="20">20</button>
-              <button type="button" class="chip" data-val="22">22</button>
-              <button type="button" class="chip" data-val="25">25</button>
-            </div>
-          </div>
-
-          <div class="expense-row">
-            <div class="expense-head">
-              <label class="expense-label" for="inputDinner">
-                🍲 晚餐 <small class="auto-tag" id="hintDinner">默认¥15</small>
-              </label>
-              <div class="currency-input currency-sm">
-                <span>¥</span>
-                <input type="number" step="0.5" min="0" placeholder="0" id="inputDinner" />
-              </div>
-            </div>
-            <div class="quick-chips" data-target="dinner">
-              <button type="button" class="chip" data-val="0">0</button>
-              <button type="button" class="chip" data-val="12">12</button>
-              <button type="button" class="chip" data-val="14">14</button>
-              <button type="button" class="chip" data-val="15">15</button>
-              <button type="button" class="chip" data-val="16">16</button>
-              <button type="button" class="chip" data-val="18">18</button>
-              <button type="button" class="chip" data-val="20">20</button>
-              <button type="button" class="chip" data-val="22">22</button>
-              <button type="button" class="chip" data-val="25">25</button>
-            </div>
-          </div>
-
-          <div class="expense-row">
-            <div class="expense-head">
-              <label class="expense-label" for="inputTransport">
-                🚇 交通路费 <small class="auto-tag" id="hintTransport">默认¥6</small>
-              </label>
-              <div class="currency-input currency-sm">
-                <span>¥</span>
-                <input type="number" step="0.5" min="0" placeholder="0" id="inputTransport" />
-              </div>
-            </div>
-            <div class="quick-chips" data-target="transport">
-              <button type="button" class="chip" data-val="0">0</button>
-              <button type="button" class="chip" data-val="6" id="chipDefaultTransport">6</button>
-              <button type="button" class="chip" data-val="12">12</button>
-            </div>
-          </div>
-        </div>
-
         <div class="panel-block">
           <div class="block-title-row">
             <span class="block-title">💼 工资补贴/扣款（计入发薪）& 备注</span>
@@ -333,15 +455,20 @@
           </div>
         </div>
 
+        <div class="panel-block day-book">
+          <div class="block-title-row"><span class="block-title">当日消费</span><button class="btn btn-sm btn-primary-soft" id="showDayBook">查看账本 →</button></div>
+          <strong id="dayExpenses">—</strong><p id="dayDetails">打卡不产生费用</p>
+          <small id="legacyCosts" hidden></small>
+        </div>
         <div class="editor-footer">
           <div class="daily-net-bar">
-            <span>当日净剩：</span>
+            <span>当日应发</span>
             <strong id="dayNetPreview">¥0</strong>
-            <small id="dayTotalSpendHint" class="spend-mini-hint">（花销 ¥0）</small>
+            <small id="dayTotalSpendHint" class="spend-mini-hint"></small>
           </div>
           <div class="editor-footer-actions">
             <span class="save-indicator" id="saveIndicator">✓ 本地实时保存</span>
-            <button type="button" class="btn-text-danger" id="btnResetDayAll" title="清空这一天的打卡、餐交与备注">清空整日</button>
+            <button type="button" class="btn-text-danger" id="btnResetDayAll" title="清空当天考勤、补贴和备注，保留流水">清空考勤</button>
           </div>
         </div>
       </aside>
@@ -422,7 +549,7 @@
       <div class="modal-header">
         <div>
           <h3>🎯 设置你的攒钱小目标</h3>
-          <p class="modal-subtitle">按所有打卡周期累计「扣花销后净剩」自动计算进度</p>
+          <p class="modal-subtitle">进度按最近一封含余额的银行通知计算，转入也会改变余额。</p>
         </div>
         <button class="close-btn" data-close="goalModal">✕</button>
       </div>
@@ -487,16 +614,6 @@
           </div>
         </div>
 
-        <div class="form-group">
-          <label>🍱 上班日默认固定花销（元/天，打卡自动带出，不吃可填 0）</label>
-          <div class="ob-four-grid">
-            <div><small>早餐</small><input type="number" step="0.5" min="0" id="obBreakfast" value="10" /></div>
-            <div><small>午餐</small><input type="number" step="0.5" min="0" id="obLunch" value="20" /></div>
-            <div><small>晚餐</small><input type="number" step="0.5" min="0" id="obDinner" value="15" /></div>
-            <div><small>交通费</small><input type="number" step="0.5" min="0" id="obTransport" value="6" /></div>
-          </div>
-        </div>
-
         <div class="settings-two-col">
           <div class="form-group">
             <label for="obGoalTitle">🎯 攒钱小目标名称</label>
@@ -515,12 +632,12 @@
     </div>
   </div>
 
-  <!-- 弹窗 D：当期工资考勤与餐交明细表 -->
+  <!-- 弹窗 D：当期工资考勤明细表 -->
   <div class="modal-backdrop hidden" id="ledgerModal">
     <div class="modal modal-lg">
       <div class="modal-header">
         <div>
-          <h3 id="ledgerModalTitle">当期考勤工资与餐交花销明细表</h3>
+          <h3 id="ledgerModalTitle">当期考勤与工资明细表</h3>
           <p class="modal-subtitle" id="ledgerModalSubtitle">统计周期</p>
         </div>
         <button class="close-btn" data-close="ledgerModal">✕</button>
@@ -542,13 +659,9 @@
               <th>上午</th>
               <th>下午</th>
               <th>出勤</th>
+              <th>考勤工资</th>
+              <th>补贴 / 扣款</th>
               <th>应发工资</th>
-              <th>早餐</th>
-              <th>午餐</th>
-              <th>晚餐</th>
-              <th>交通费</th>
-              <th>当日总花销</th>
-              <th>当日净剩</th>
               <th>备注</th>
             </tr>
           </thead>
@@ -604,28 +717,6 @@
             <option value="UTC-5">美国东部时间（UTC-5）</option>
             <option value="UTC-8">美国西部时间（UTC-8）</option>
           </select>
-        </div>
-
-        <div class="settings-two-col">
-          <div class="form-group">
-            <label for="setDefaultBreakfast">打卡默认早餐（元）</label>
-            <input type="number" step="0.5" min="0" id="setDefaultBreakfast" required />
-          </div>
-          <div class="form-group">
-            <label for="setDefaultLunch">打卡默认午餐（元）</label>
-            <input type="number" step="0.5" min="0" id="setDefaultLunch" required />
-          </div>
-        </div>
-
-        <div class="settings-two-col">
-          <div class="form-group">
-            <label for="setDefaultDinner">打卡默认晚餐（元）</label>
-            <input type="number" step="0.5" min="0" id="setDefaultDinner" required />
-          </div>
-          <div class="form-group">
-            <label for="setDefaultTransport">打卡默认交通费（元）</label>
-            <input type="number" step="0.5" min="0" id="setDefaultTransport" required />
-          </div>
         </div>
 
         <div class="settings-two-col">
@@ -724,7 +815,7 @@
         <!-- 2. 人偶动图槽位上传（支持单图通用 或 三状态独立动作变身） -->
         <div class="form-group">
           <label>2. 配置伴生人偶图片 / 动图（支持透明背景 GIF、PNG、WebP）</label>
-          <small style="margin-bottom:4px">💡 可只传「通用单图」一图到底；也可按状态分别传 3 张不同动作动图（如睡觉、干饭搬砖、戴墨镜纯赚），达标时将自动切换动作！</small>
+          <small style="margin-bottom:4px">💡 可只传「通用单图」一图到底；也可按状态分别传 3 张不同动作动图（如睡觉、工作中、班次完成），达标时将自动切换动作！</small>
 
           <div class="mascot-slots-grid">
             <div class="slot-card" data-slot="all">
@@ -751,7 +842,7 @@
 
             <div class="slot-card" data-slot="work">
               <div class="slot-preview" id="slotPreview_work"><span>💦</span></div>
-              <div class="slot-title">② 搬砖赚饭钱动作</div>
+              <div class="slot-title">② 工作中动作</div>
               <div class="slot-actions">
                 <label class="btn btn-xs btn-outline file-label">
                   上传 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="work" hidden />
@@ -762,7 +853,7 @@
 
             <div class="slot-card" data-slot="rich">
               <div class="slot-preview" id="slotPreview_rich"><span>🎉</span></div>
-              <div class="slot-title">③ 回本纯赚庆祝动作</div>
+              <div class="slot-title">③ 班次完成庆祝动作</div>
               <div class="slot-actions">
                 <label class="btn btn-xs btn-outline file-label">
                   上传 <input type="file" accept=".gif,.png,.webp,.jpg,.jpeg" data-upload-slot="rich" hidden />
@@ -792,8 +883,8 @@
 
           <div class="quotes-inputs" id="quotesInputsWrap">
             <input type="text" id="quoteSleepInput" maxlength="60" placeholder="未打卡气泡台词（留空使用默认：呼呼 Zzz... 今天还没打卡，先休息不跳钱~）" />
-            <input type="text" id="quoteWorkInput" maxlength="60" placeholder="赚饭钱气泡台词（留空使用默认：边吃白饭边干活💦 正在努力赚回今日餐交！）" />
-            <input type="text" id="quoteRichInput" maxlength="60" placeholder="回本纯赚气泡台词（留空使用默认：✨ 餐交已赚回！接下来每一秒都是纯赚！）" />
+            <input type="text" id="quoteWorkInput" maxlength="60" placeholder="工作中气泡台词（留空使用默认）" />
+            <input type="text" id="quoteRichInput" maxlength="60" placeholder="班次完成气泡台词（留空使用默认）" />
           </div>
         </div>
 
@@ -805,7 +896,22 @@
     </div>
   </div>
 
+  <dialog id="storageProblem" aria-labelledby="storageTitle" aria-describedby="storageMessage">
+    <div class="modal-header"><h3 id="storageTitle">已暂停写入，保护原有考勤记录</h3></div>
+    <div class="modal-body settings-form">
+      <p id="storageMessage"></p>
+      <p>若文件损坏，请先另存原文件，再从 <code>backups</code> 中选取确认无误的备份，复制到数据目录并命名为 <code>records.json</code>。</p>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="btnStorageFolder">打开数据目录</button>
+        <button type="button" class="btn btn-primary" id="btnStorageRetry">重新读取</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="/calendar.js"></script>
+  <script src="/money.js"></script>
+  <script src="/bank.js"></script>
   <script src="/app.js"></script>
+  <script src="/mobile.js"></script>
 </body>
 </html>
