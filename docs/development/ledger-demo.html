@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; script-src 'self' 'unsafe-inline'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline' file:; img-src 'self' file:; script-src 'self' file: 'unsafe-inline'; connect-src 'self'; form-action 'none'">
 <title>薪动打卡 · 桌宠实验室</title>
 <style>
 *{box-sizing:border-box}
@@ -89,12 +89,40 @@ article,.plan{padding:18px 16px;border-radius:16px}.pet{width:78px;height:85px}
 #choices button{padding:7px 10px}.bubble{padding:9px 11px}
 }
 </style>
+<link rel="stylesheet" href="chat.css">
 <header><nav>
 <div class="brand"><i>¥</i>薪动打卡<span>桌宠实验室</span></div>
 <div class="actions"><button id="reset" class="link">重置演示</button><button id="privacy" title="Alt + H">隐藏金额</button></div>
 </nav></header>
 <div id="locked" hidden><h2>已开启隐私模式</h2><p class="sub">按 Alt + H 或点击右上角恢复</p></div>
 <main>
+<div id="sections"><button id="goTalk" aria-pressed="true">和小鲸聊天</button><button id="goBook" aria-pressed="false">我的账本</button></div>
+<section id="conversation">
+  <aside>
+    <div class="pal"><div class="pet" aria-hidden="true"></div><div><h2>小鲸</h2><small id="engine">正在检查本地模型…</small></div>
+    <button id="tune">个性设置</button></div>
+    <form id="traits" hidden>
+      <label>怎么称呼你<input id="nickname" maxlength="12" required value="朋友" autocomplete="off"></label>
+      <label>说话风格<select id="style"><option>温柔陪伴</option><option>直说重点</option><option>轻松幽默</option></select></label>
+      <label>最近在意什么<select id="priority"><option>慢慢攒钱</option><option>少点外卖</option><option>控制冲动购物</option><option>保留生活乐趣</option></select></label>
+      <label>还有什么想让我知道<input id="preference" maxlength="80" placeholder="比如，想省钱但不想牺牲午餐" autocomplete="off"></label>
+      <label class="share"><input id="shareSummary" type="checkbox">让小鲸参考今天的示例分类汇总</label>
+      <small>仅本次页面有效。切换偏好后开启新对话，示例账本保留。</small>
+      <button class="primary">应用偏好</button>
+    </form>
+    <div id="profileLine"></div>
+    <div class="sideNote">自由聊天会把称呼、偏好和最近四轮对话交给本机模型。开启汇总后会附上示例账本的今日总额和各类支出。请勿输入真实隐私信息。</div>
+  </aside>
+  <article class="thread">
+    <div class="row"><small>演示账本 · 刷新即重置</small><button class="link" id="clearChat">清空对话</button></div>
+    <div id="messages" role="log" aria-label="与小鲸的聊天"></div>
+    <div id="shortcuts" aria-label="快捷提问">
+      <button>今天花了多少</button><button>把9元那笔改成公交</button><button>上班多花多少</button><button>给我一个小建议</button>
+    </div>
+    <form id="send"><input id="words" autocomplete="off" maxlength="400" required aria-label="跟小鲸说话" placeholder="聊聊今天，或说 18:43 是饮料"><button class="primary">发送</button></form>
+  </article>
+</section>
+<div id="book" hidden>
 <div class="row intro"><h1>上班一天，多花了多少钱？</h1><span class="tag">离线演示 · 虚构数据</span></div>
 <section class="grid">
 <article>
@@ -121,8 +149,9 @@ article,.plan{padding:18px 16px;border-radius:16px}.pet{width:78px;height:85px}
 </div>
 <div aria-live="polite" id="outcome"></div>
 </section>
+</div>
 </main>
-<footer><span>本页仅在内存中演示，刷新重置。未连接邮箱、真实账本或大模型。</span><a href="../../NOTICE.md">桌宠素材 © ZipZipPipe / 上善 · 仅限非商业使用</a></footer>
+<footer><span>演示数据仅在内存中，刷新重置。未连接邮箱和真实账本。</span><a href="../../NOTICE.md">桌宠素材 © ZipZipPipe / 上善 · 仅限非商业使用</a></footer>
 <script src="ledger-demo.js"></script>
 <script>
 'use strict';
@@ -149,6 +178,7 @@ function showComparison(type) {
     '<div class="graph">'+bar(type,a)+bar('休息日',b)+'</div><div class="key"><span><i class="food"></i>午餐</span><span><i class="fare"></i>通勤</span><span>只比较这两项</span></div>';
 }
 function reconcile(mode) {
+  $('book').dataset.mode = mode;
   const group = mode === 'group';
   const s = summarize(meals, group);
   $('count').textContent = s.payments + ' 笔 · ' + (group ? s.events + ' 顿 · ' : '') + yuan(s.total);
@@ -223,4 +253,5 @@ document.addEventListener('keydown', e => {
 $('reset').onclick = reset;
 reset();
 </script>
+<script src="chat-ui.js"></script>
 </html>
