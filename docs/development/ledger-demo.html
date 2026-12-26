@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; script-src 'self' 'unsafe-inline'">
+<title>薪动打卡 · 桌宠实验室</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#153637;--sub:#58716f;--green:#006f5c;--edge:#dfe9e6;--mint:#e4f5ee}
+body{margin:0;background:#f3f7f5;color:var(--ink);font:15px/1.6 "Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+button,select{cursor:pointer;font:inherit;font-weight:600;color:var(--green);background:white;border:1px solid #cfdfd9;padding:8px 15px;border-radius:10px}
+button:hover,select:hover{border-color:var(--green);background:#f1fcf7}
+button:focus-visible,select:focus-visible{outline:3px solid #649beb}
+.primary{background:var(--green);color:white;border-color:var(--green)}
+.primary:hover{background:#005747}
+.link{border:0;padding:6px;background:transparent}
+small,.sub,footer{color:var(--sub);font-size:13px}
+header{background:white;border-bottom:1px solid var(--edge)}
+nav,main,footer,#locked{width:min(1110px,93%);margin:auto}
+nav,.row,.actions,.brand,.tabs{display:flex;align-items:center;gap:12px}
+nav,.row{justify-content:space-between}
+nav{min-height:73px;font-size:14px}
+.brand{font-size:19px;font-weight:bold}
+.brand i{font:800 24px/35px Arial;width:35px;border-radius:11px;text-align:center;color:white;background:var(--green)}
+.brand span{border-left:1px solid var(--edge);padding-left:14px;font-size:15px;font-weight:500;color:var(--sub)}
+.tag{font-size:12px;padding:4px 10px;color:#136551;background:var(--mint);border-radius:24px;font-weight:600;white-space:nowrap}
+h1,h2,p{margin:0}h1{font-size:30px;letter-spacing:-.5px}h2{font-size:20px}p{line-height:1.8}
+.intro{margin:26px 0 20px}
+.grid{display:grid;grid-template-columns:1.26fr 1fr;gap:20px;align-items:start}
+article,.plan,#locked{border:1px solid var(--edge);border-radius:22px;background:white;padding:26px 30px;box-shadow:0 6px 16px #15363704}
+.grid article{min-height:383px}
+.tabs{background:#eff4f2;padding:4px;gap:0;border-radius:11px}
+.tabs button{font-size:13px;border:none;background:transparent;padding:5px 12px;color:var(--sub);font-weight:500}
+.tabs [aria-pressed=true]{color:var(--green);background:white;box-shadow:0 1px 4px #15363718;font-weight:bold;border-radius:8px}
+.big{font:700 50px/1.3 Arial;color:var(--green);letter-spacing:-1.5px}
+.big span{font-size:25px;vertical-align:6px}
+#figures{margin:14px 0}
+#figures .row{align-items:baseline;justify-content:start;flex-wrap:wrap;gap:8px}
+.graph{padding:15px 0 10px;display:grid;gap:13px}
+.barline{display:grid;grid-template-columns:46px 1fr 56px;gap:11px;align-items:center;font-size:14px}
+.barline b{text-align:right}
+.bar{height:18px;display:flex;border-radius:5px;overflow:hidden;background:#f0f5f3}
+.food{background:#17967c}.fare{background:#f1b458}
+.key{display:flex;gap:20px;font-size:13px;color:var(--sub);margin:0 0 20px 56px}
+.key i{display:inline-block;width:10px;height:10px;margin:0 6px 0 0;border-radius:3px}
+.rule{border-top:1px solid var(--edge);padding-top:13px;margin-top:6px}
+details{font-size:14px}
+summary{cursor:pointer;color:var(--green);font-weight:bold}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:13px;margin:9px 0}
+td,th{padding:5px 2px;border-bottom:1px solid var(--edge)}
+.chat{background:linear-gradient(147deg,#e7f6ef,#f3faf7 68%);border-color:#cee6db}
+.pet{background:url(../../public/pets/deepseek/spritesheet.png) left top/800% auto;width:102px;height:111px;flex:none}
+.talk{display:flex;align-items:center;gap:8px;margin:6px 0 10px}
+.bubble{background:white;padding:12px 16px;border-radius:15px 15px 15px 3px;line-height:1.7;flex:1}
+.payment{display:grid;grid-template-columns:60px 1fr 70px;gap:10px;align-items:center;font-size:14px;line-height:2.45;border-top:1px solid #dbeae4}
+.payment b{text-align:right}
+.payment select{padding:2px 5px;font-size:13px;margin-left:6px}
+.payment span:first-child{color:var(--sub)}
+#choices{margin-top:16px;flex-wrap:wrap;gap:9px;font-size:14px}
+#choices button{flex:1;white-space:nowrap}
+.plan{background:#074d45;color:white;display:grid;grid-template-columns:1fr 1fr;gap:44px;margin:20px 0 0;border:0;align-items:center;position:relative;overflow:hidden}
+.plan:before{content:"";position:absolute;pointer-events:none;top:0;right:-135px;width:450px;height:450px;background:repeating-radial-gradient(ellipse,#9bdebd25 0 1px,transparent 2px 13px);border-radius:100%}
+.plan>div{position:relative}
+.plan h2{font-size:23px;margin:8px 0}
+.plan small,.plan p{color:#c1e6db;font-size:14px}
+.plan button,.plan select{font-size:14px;border:none;background:#cbf5d9;color:#074d45}
+.plan button:hover{background:white}
+.plan .actions{margin-top:13px;flex-wrap:wrap}
+.plan .ghost{background:none;color:white;border:1px solid #82b9aa}
+.plan .ghost:hover{background:#20695b}
+#progress{display:flex;gap:6px;margin:15px 0}
+#progress i{flex:1;background:#ffffff32;border-radius:4px;height:7px}
+#progress .done{background:#a6eab9}
+#net{font-size:22px}
+footer{margin:18px auto 24px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:inherit}#locked{text-align:center;margin-top:50px}
+.empty{padding:44px 0;min-height:229px}
+@media(max-width:900px){
+.grid,.plan{grid-template-columns:1fr;gap:16px}.grid article{min-height:auto}
+.brand span{display:none}.plan{padding:24px}.intro{margin:20px 0 14px}
+}
+@media(max-width:560px){
+body{font-size:14px}nav{min-height:60px;gap:4px}.brand{font-size:16px;gap:6px}.brand i{width:30px;line-height:30px}
+nav button{font-size:12px;padding:7px}.actions{gap:6px}.intro{display:block}.intro .tag{display:inline-block;margin-top:8px}
+h1{font-size:24px}h2{font-size:17px}.tabs button{padding:4px 7px;font-size:12px}
+article,.plan{padding:18px 16px;border-radius:16px}.pet{width:78px;height:85px}
+.plan h2{font-size:19px}.key{margin-left:0}.big{font-size:42px}
+#choices button{padding:7px 10px}.bubble{padding:9px 11px}
+}
+</style>
+<header><nav>
+<div class="brand"><i>¥</i>薪动打卡<span>桌宠实验室</span></div>
+<div class="actions"><button id="reset" class="link">重置演示</button><button id="privacy" title="Alt + H">隐藏金额</button></div>
+</nav></header>
+<div id="locked" hidden><h2>已开启隐私模式</h2><p class="sub">按 Alt + H 或点击右上角恢复</p></div>
+<main>
+<div class="row intro"><h1>上班一天，多花了多少钱？</h1><span class="tag">离线演示 · 虚构数据</span></div>
+<section class="grid">
+<article>
+<div class="row"><h2>对比休息日</h2><div class="tabs"><button aria-pressed="true">全天班</button><button aria-pressed="false">半天班</button></div></div>
+<div id="figures" aria-live="polite"></div>
+<details class="rule"><summary id="source"></summary>
+<table><thead><tr><th>日期</th><th>班次</th><th>午餐</th><th>通勤</th></tr></thead><tbody id="dates"></tbody></table>
+<small>仅统计两项都已核实的日期。漏打卡和缺少午餐记录的日期各排除一天。差额是两组均值之差，其他消费未参与计算。</small>
+</details>
+</article>
+<article class="chat">
+<div class="row"><h2>小鲸来对账</h2><span class="tag" id="count"></span></div>
+<div class="talk"><div class="pet" aria-hidden="true"></div><div class="bubble" id="question" aria-live="polite"></div></div>
+<div id="payments"></div>
+<div class="actions" id="choices"></div>
+</article>
+</section>
+<section class="plan">
+<div>
+<small>桌宠计划　/　七天小实验</small>
+<h2 id="goalTitle">午饭照吃，下午茶能少花多少？</h2>
+<p>对比上周相同班次的工作日，顺便看看零食有没有多花。</p>
+<div class="actions" id="planButtons"></div>
+</div>
+<div aria-live="polite" id="outcome"></div>
+</section>
+</main>
+<footer><span>本页仅在内存中演示，刷新重置。未连接邮箱、真实账本或大模型。</span><a href="../../NOTICE.md">桌宠素材 © ZipZipPipe / 上善 · 仅限非商业使用</a></footer>
+<script src="ledger-demo.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const { meals, compare, summarize, result } = LedgerDemo;
+const yuan = cents => '¥' + (cents / 100).toFixed(2).replace(/\.00$/, '');
+let target = 2000;
+const labels = new Map();
+const categories = ['待分类','晚餐','饮料','公交','地铁','购物','其他'];
+function showComparison(type) {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.textContent === type));
+  const { a, b, delta } = compare(type);
+  const rows = [...a.items, ...b.items].sort((l,r) => l[0].localeCompare(r[0]));
+  $('source').textContent = '查看 ' + rows.length + ' 天明细　·　' + type + ' ' + a.items.length + ' 天，休息日 ' + b.items.length + ' 天';
+  $('dates').innerHTML = rows.map(([d,s,f,t]) => '<tr><td>'+d+'</td><td>'+s+'</td><td>'+yuan(f)+'</td><td>'+yuan(t)+'</td></tr>').join('');
+  if (delta === null) {
+    $('figures').innerHTML = '<div class="empty"><h2>还缺 1 天半天班的记录</h2><p>目前只有 2 个半天班样本。两组各满 3 天后再比较。</p></div>';
+    return;
+  }
+  const max = Math.max(a.food + a.fare, b.food + b.fare, 1);
+  const bar = (label, v) => '<div class="barline">'+label+'<div class="bar"><i class="food" style="width:'+v.food/max*100+'%"></i><i class="fare" style="width:'+v.fare/max*100+'%"></i></div><b>'+yuan(v.food+v.fare)+'</b></div>';
+  $('figures').innerHTML = '<div class="row"><strong class="big"><span>+ ¥ </span>' + delta/100 + '</strong><span class="sub">每天平均多花</span></div>' +
+    '<p>午餐多花 <b>'+yuan(a.food-b.food)+'</b>，通勤多花 <b>'+yuan(a.fare-b.fare)+'</b>。</p>' +
+    '<div class="graph">'+bar(type,a)+bar('休息日',b)+'</div><div class="key"><span><i class="food"></i>午餐</span><span><i class="fare"></i>通勤</span><span>只比较这两项</span></div>';
+}
+function reconcile(mode) {
+  const group = mode === 'group';
+  const s = summarize(meals, group);
+  $('count').textContent = s.payments + ' 笔 · ' + (group ? s.events + ' 顿 · ' : '') + yuan(s.total);
+  $('question').textContent = ({
+    ask:'这几笔只写了扫码付款。刚才是在不同摊位买同一顿晚饭吗？',
+    group:'记为一顿晚餐，合计 ' + yuan(s.total) + '。原来的三笔流水都在，支出没有增加。',
+    apart:'你来选每一笔的用途。只改这笔，其他同名商户的记录不受影响。',
+    later:'今天先不打扰你。三笔都保留原样。'
+  })[mode];
+  $('payments').innerHTML = meals.map(m => {
+    const label = labels.get(m.id);
+    const choice = '<select data-id="'+m.id+'" aria-label="'+m.at+' 付款用途">' +
+      categories.map(c => '<option'+(c===label?' selected':'')+'>'+c+'</option>').join('')+'</select>';
+    const purpose = mode === 'apart' ? choice : ' · ' + (group ? '晚餐' : label || '扫码付款');
+    return '<div class="payment"><span>'+m.at+'</span><span>'+m.via+purpose+'</span><b>'+yuan(m.cents)+'</b></div>';
+  }).join('');
+  $('choices').innerHTML = mode === 'ask'
+    ? '<button data-do="group" class="primary">算一顿晚餐</button><button data-do="apart">分开看</button><button data-do="later" class="link">今天不问了</button>'
+    : '<button data-do="ask">'+(group?'撤销归组':mode==='apart'?'完成分类':'重新选择')+'</button>';
+  if (labels.size && mode === 'ask') {
+    $('question').textContent = '已保留你选的用途。三笔分别统计，共计 ' + yuan(s.total) + '。';
+    $('choices').innerHTML = '<button data-do="apart">修改分类</button>';
+  }
+}
+function plan(day) {
+  const active = day > 0;
+  const r = result(day);
+  $('goalTitle').textContent = active ? '七天少花 ' + yuan(target) + '，午饭照吃' : '午饭照吃，下午茶能少花多少？';
+  $('planButtons').innerHTML = active
+    ? (day < 7 ? '<button id="finish">模拟到第 7 天</button>' : '<button id="again">再试一次</button>') + '<button id="stop" class="ghost">取消计划</button>'
+    : '<select id="target" aria-label="七天目标">'+[1000,2000,3000].map(n => '<option value="'+n+'" '+(n===target?'selected':'')+'>目标 '+yuan(n)+'</option>').join('')+'</select><button id="start">钉给桌宠追踪</button>';
+  const progress = '<div id="progress">'+Array.from({length:7},(_,i)=>'<i class="'+(i<day?'done':'')+'"></i>').join('')+'</div>';
+  const remaining = target - r.net;
+  $('outcome').innerHTML = active
+    ? '<div class="row"><b id="net">合计少花 '+yuan(r.net)+'</b><small>第 '+day+' / 7 天</small></div>'+progress+
+      '<p>对比 '+r.count+' 个工作日，下午茶少花 '+yuan(r.tea)+'，零食多花 '+yuan(-r.snacks)+'。</p><p>'+(remaining>0?'距离目标还差 '+yuan(remaining):'已达到目标')+'。差额不计入存款。</p>'
+    : '<b>让小鲸替你跟一周</b>'+progress+'<p>选个目标，体验第 1 天到第 7 天的变化。只跟踪，不扣款。</p>';
+}
+function hide(hidden) {
+  document.querySelector('main').hidden = hidden;
+  $('locked').hidden = !hidden;
+  $('privacy').textContent = hidden ? '恢复显示' : '隐藏金额';
+  $('privacy').setAttribute('aria-pressed', hidden);
+}
+function reset() {
+  labels.clear();
+  document.querySelector('details').open = false;
+  target = 2000;
+  showComparison('全天班');
+  reconcile('ask');
+  plan(0);
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showComparison(b.textContent));
+$('choices').onclick = e => { if(e.target.dataset.do) reconcile(e.target.dataset.do); };
+$('payments').onchange = e => {
+  const id = e.target.dataset.id;
+  if (e.target.value === '待分类') labels.delete(id);
+  else labels.set(id, e.target.value);
+};
+$('planButtons').onclick = e => {
+  switch(e.target.id) {
+    case 'start': target = Number($('target').value); plan(1); break;
+    case 'finish': plan(7); break;
+    case 'again': plan(1); break;
+    case 'stop': plan(0); break;
+  }
+};
+$('privacy').onclick = () => hide($('locked').hidden);
+document.addEventListener('keydown', e => {
+  if(e.altKey && e.code === 'KeyH' && !e.repeat){e.preventDefault(); $('privacy').click();}
+});
+$('reset').onclick = reset;
+reset();
+</script>
+</html>
