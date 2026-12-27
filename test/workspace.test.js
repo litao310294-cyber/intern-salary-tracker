@@ -9,14 +9,48 @@ const http = require('node:http');
 const { once } = require('node:events');
 const { createTrial } = require('../multiuser');
 
-async function fixture(t) {
+test('finance records stay scoped, stale edits fail, and agent consent can be revoked',async t=>{
+  const calls=[];
+  const {admin,invite,restart}=await fixture(t,{chat:async req=>{calls.push(req);return {status:200,data:{reply:'ok'}}}});
+  const u=await invite('ledgerOwner');
+  const payload={action:'add',revision:0,rows:[{date:'2026-12-01',type:'expense',account:'cash',amount:1500,label:'private-demo',category:'food'}]};
+  await u.request('finance',payload);
+  await u.request('finance',payload,400);
+  assert.equal((await admin.request('finance')).entries.length,0);
+  await restart();
+  assert.equal((await u.request('finance')).entries[0].amount,1500);
+  await u.request('agent/chat',{message:'预算'},403);
+  assert.equal(calls.length,0);
+  await u.request('finance',{revision:1,action:'prefs',reserve:0,scope:{summary:true}});
+  const history=[{role:'user',content:'prior'},{role:'system',content:'discard'}];
+  await u.request('agent/chat',{message:'预算',history,revision:2});
+  assert.deepEqual(calls[0].history,[]);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].context.scope.details,false);
+  await u.request('finance',{action:'prefs',scope:{summary:true,history:true},reserve:0,revision:2});
+  await u.request('agent/chat',{message:'预算',history,revision:3});
+  assert.deepEqual(calls[1].history,[history[0]]);
+  await u.request('agent/chat',{message:'预算',history,revision:2});
+  assert.deepEqual(calls[2].history,[]);
+  const before=await u.request('finance');
+  await u.request('day',{date:before.today,am:true,expectedVersion:before.punch.version});
+  await u.request('day',{date:before.today,pm:true,expectedVersion:before.punch.version},400);
+  const after=await u.request('finance');
+  assert.equal(after.punch.am,true);assert.equal(after.punch.pm,false);
+  await u.request('finance',{revision:3,action:'prefs',reserve:0,scope:{}});
+  await u.request('agent/chat',{message:'预算'},403);
+  assert.equal(calls.length,3);
+  assert.doesNotMatch(JSON.stringify(await admin.request('workspace/export')),/private-demo/);
+});
+
+async function fixture(t, agent) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'salary-workspace-'));
   const dir = path.join(base, 'trial');
   const keyFile = path.join(base, 'key');
   let server, origin;
   async function restart() {
     if (server) await new Promise(done => server.close(done));
-    server = createTrial({ dir, keyFile });
+    server = createTrial({ dir, keyFile, agent });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     origin = 'http://127.0.0.1:' + server.address().port;
@@ -203,4 +237,31 @@ test('cloud HTTP origin requires opt-in, sets non-Secure cookie, enforces Host/O
   assert.match(setCookie, /^salary_trial=/);
   assert.doesNotMatch(setCookie, /^__Host-/);
   assert.doesNotMatch(setCookie, /;\s*Secure\b/i);
+  assert.equal(reg.headers['referrer-policy'], 'same-origin');
+
+  // iOS Safari same-origin POST quirk: Origin header omitted, Host + X-Workspace valid
+  const cookie = setCookie.split(';')[0];
+  const csrf = reg.json.user.csrf;
+  const noOriginPost = await call('POST', '/api/settings',
+    { Host: '198.51.100.10:17525', Cookie: cookie, 'X-Workspace': csrf },
+    { monthlyBudget: 1800 });
+  assert.equal(noOriginPost.status, 200);
+
+  // Explicit foreign Origin, Origin: null, and Sec-Fetch-Site: cross-site MUST still be blocked
+  const badOrigin = await call('POST', '/api/settings',
+    { Host: '198.51.100.10:17525', Cookie: cookie, Origin: 'https://evil.invalid', 'X-Workspace': csrf },
+    { monthlyBudget: 999 });
+  assert.equal(badOrigin.status, 403);
+  const nullOriginWithCsrf = await call('POST', '/api/settings',
+    { Host: '198.51.100.10:17525', Cookie: cookie, Origin: 'null', 'X-Workspace': csrf },
+    { monthlyBudget: 1800 });
+  assert.equal(nullOriginWithCsrf.status, 200);
+  const nullOriginNoCsrf = await call('POST', '/api/account/login',
+    { Host: '198.51.100.10:17525', Origin: 'null' },
+    { username: 'cloudAdmin', password: 'sample-test-123' });
+  assert.equal(nullOriginNoCsrf.status, 403);
+  const crossSite = await call('POST', '/api/settings',
+    { Host: '198.51.100.10:17525', Cookie: cookie, 'Sec-Fetch-Site': 'cross-site', 'X-Workspace': csrf },
+    { monthlyBudget: 999 });
+  assert.equal(crossSite.status, 403);
 });

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eff6fc"><title>薪动账本</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/home.css">
+<script defer src="/money.js"></script><script defer src="/finance-core.js"></script><script defer src="/sheet.js"></script><script defer src="/insights.js"></script><script defer src="/ledger-theme.js"></script><script defer src="/home.js"></script>
+</head>
+<body>
+<div aria-hidden="true" class="p-bg-stage"><div class="p-bg-art"></div><div class="p-bg-veil"></div></div>
+<header><div class="row shell"><a href="/home"><b class="logo">¥</b> 薪动账本</a><small id="guest"></small><div class="bar"><button data-act="themes">换肤</button><button id="hide">隐藏金额</button></div></div></header>
+<main class="shell">
+<div class="row"><h1 id="title">首页</h1><button class="primary" data-act="add">＋ 记一笔</button></div>
+<p id="status" role="status"></p><div id="content">正在读取工作区…</div>
+</main>
+<nav><div class="shell" id="nav"></div></nav>
+<dialog id="modal"><form id="form"><div class="row"><h2 id="caption"></h2><button type="button" id="cancel">取消</button></div><div id="fields"></div><p role="alert" id="error"></p><button class="primary" id="submit">确认保存</button></form></dialog>
+</body></html>

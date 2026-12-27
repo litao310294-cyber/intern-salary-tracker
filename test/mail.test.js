@@ -233,9 +233,30 @@ test('消费、退款、转出、入账分别识别，不要求有余额', () =>
 test('无法辨认、非人民币、失败、仅余额、异常日期或三位小数不计入收支', () => {
   for (const body of ['余额人民币1.00', '您账户1234于12月25日余额人民币1.00', '无内容',
     incoming.replace('转入', '失败转入'), incoming.replace('人民币', '美元'), incoming.replace('25日', '45日'),
-    incoming.replace('1.00', '1.002'), incoming.replace('他行实时转入', '未知业务')]) {
+    incoming.replace('1.00', '1.002'), incoming.replace('他行实时转入', '未知业务'),
+    '您账户1234于12月26日20:28入账美元100.00元,余额500.00元',
+    '您账户1234于12月26日20:28入账100.00美元,余额500.00元']) {
     assert.deepEqual(parseNotice(body, now), { kind: 'pending', received: now });
   }
+});
+
+test('无人民币前缀的招行入账通知（如零钱通提现）可完整解析且不泄露人名', () => {
+  const sampleCredit = '您账户1234于12月26日20:28入账100.00元,余额500.00元(零钱通提现/零钱通提现)';
+  const parsed = parseNotice(sampleCredit, now);
+  assert.equal(parsed.kind, 'credit');
+  assert.equal(parsed.date, '2026-12-26');
+  assert.equal(parsed.time, '20:28');
+  assert.equal(parsed.amount, 10000);
+  assert.equal(parsed.balance, 50000);
+  assert.equal(parsed.tail, '1234');
+  assert.equal(parsed.label, '入账 · 零钱通提现');
+  assert.equal(parsed.merchant, '');
+  assert.equal(Money.classify(parsed).category, 'transfer');
+
+  const withPerson = parseNotice('您账户1234于12月26日20:28入账500.00元,余额1000.00元(张三转入)', now);
+  assert.equal(withPerson.kind, 'credit');
+  assert.equal(withPerson.amount, 50000);
+  assert.doesNotMatch(JSON.stringify(withPerson), /张三/);
 });
 
 test('同时匹配完整发件地址和解码后的主题', () => {
@@ -431,7 +452,10 @@ test('环境变量恢复邮箱、复用账本并定时同步，不持久化凭�
 test('各大类可按小类归集，兼容原有大类，冲突与平台名不猜用途', () => {
   const cases = {
     '食堂': 'food:canteen', '美团外卖': 'food:delivery', '地铁': 'transport:metro', '停车费': 'transport:parking',
-    '生鲜超市': 'shopping:fresh', '数码城': 'shopping:digital', '房租': 'living:rent', '药店': 'health:medicine',
+    '生鲜超市': 'shopping:fresh', '数码城': 'shopping:digital', '自助洗衣': 'shopping:laundry',
+    '洗鞋店': 'shopping:laundry', '理发店': 'shopping:haircut', '淘宝': 'shopping:online',
+    '打印店': 'learning:print', '牙科': 'health:dental', '矿泉水': 'food:water',
+    '房租': 'living:rent', '药店': 'health:medicine',
     '考试费': 'learning:exam', '影城': 'fun:film', '自动续费': 'subscription:renew', '雨落API': 'ai:api',
     'ChatGPT Plus': 'ai:sub', 'AutoDL': 'ai:gpu', '鲜花店': 'social:gift',
     '机票': 'travel:plane', '加油站': 'vehicle:fuel', '宠物医院': 'pet:care', '快递费': 'other:express',

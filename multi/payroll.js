@@ -36,7 +36,7 @@ function profileFor(state, month, settings) {
   const since = Object.keys(state.plans).filter(m => m <= month).sort().pop();
   if (since) return {since, plan:state.plans[since]};
   return {since:null, plan:{
-    mode:'daily', salary:0, week:[1,2,3,4,5], official:true,
+    mode:settings.payMode==='monthly'?'monthly':settings.payMode==='per_session'?'piece':'daily', salary:Math.round((settings.monthlyWage||0)*100), week:[1,2,3,4,5], official:true,
     full:Math.round(settings.fullDayWage*100), half:Math.round(settings.halfDayWage*100),
     deduction:'scheduled', divisor:0, rate:0
   }};
@@ -49,12 +49,20 @@ function calendarView(state, month, input) {
   let extra = 0, attendance = 0;
   for (const day of days) {
     const r = input.records[day.date];
+    if (r) {
+      day.units=(Number(!!r.am)+Number(!!r.pm))/2;
+      if (plan.mode==='daily' || (plan.mode==='monthly' && input.settings.payMode==='monthly') || (plan.mode==='piece' && input.settings.payMode==='per_session')) {day.extra=Math.round((Number(r.extraAmount)||0)*100);extra+=day.extra}
+      for (const entry of r.sessions || []) {
+        const cents = Math.round(entry.amount*100);
+        base += cents;
+        day.sessionPay = (day.sessionPay||0)+cents;
+      }
+    }
     if (r && plan.mode === 'daily') {
       const units = Number(!!r.am) + Number(!!r.pm);
       attendance += units/2;
       day.earned = units === 2 ? plan.full : units === 1 ? plan.half : 0;
       base += day.earned;
-      extra += Math.round((Number(r.extraAmount)||0)*100);
     }
   }
   let deducted = 0;
@@ -70,7 +78,8 @@ function calendarView(state, month, input) {
         if (plan.deduction === 'scheduled') cost = Math.round(plan.salary * count / workdays);
         if (plan.deduction === 'divisor') cost = Math.round(plan.salary * count * 100 / plan.divisor);
       }
-      for (const d of covered) d.leave = item.paid ? '带薪' : '请假';
+      for (const d of covered){d.leave = item.paid ? '带薪' : '请假';d.leaveUnits=item.half?0.5:1}
+      covered.forEach((day,i)=>day.deduction=Math.floor(cost/covered.length)+(i<cost%covered.length?1:0));
       leaves.push({...item, count, cost});
       deducted += cost;
     }
@@ -79,9 +88,11 @@ function calendarView(state, month, input) {
   const receipts = state.receipts.filter(r=>r.month === month);
   const received = receipts.reduce((sum,r)=>sum+r.amount,0);
   const piece = jobs.reduce((sum,j)=>sum+j.total,0);
+  const adjustments=(state.adjustments||[]).filter(a=>a.date.startsWith(month));
+  for(const a of adjustments)extra+=a.total;
   const expected = base + extra - deducted + piece;
   return {month, plan, since, days, workdays, base, extra, attendance, deducted, leaves, jobs, piece,
-    expected, received, difference:expected-received, receipts};
+    adjustments, expected, received, difference:expected-received, receipts};
 }
 function sources(input) {
   return input.entries.filter(item => ['credit','transferIn'].includes(item.kind) &&
@@ -111,7 +122,16 @@ function apply(state,month,body,input) {
   const isDay = date => before.days.some(d=>d.date===date);
   const scoped = (items,id) => items.some(i=>i.id===id);
   const {action,id} = body;
-  if (action === 'plan') {
+  if(action==='adjust'){
+    const {kind,date}=body;
+    check(isDay(date)&&['hourly','overtime','bonus','deduction','insurance','tax','late'].includes(kind));
+    const rate=money(body.rate,true);
+    const hours=['hourly','overtime'].includes(kind)?money(body.hours,true):0;
+    check(hours<=2400,'每天最多 24 小时');
+    const total=money(hours?Math.round(rate*hours/100):rate,true)*(['deduction','insurance','tax','late'].includes(kind)?-1:1);
+    (next.adjustments??=[]).push({id:randomUUID(),kind,date,rate,hours,total,name:text(body.name)});
+    check(next.adjustments.length<=10000);
+  } else if (action === 'plan') {
     const {mode,week,official,deduction} = body;
     check(['monthly','daily','piece'].includes(mode) && typeof official==='boolean');
     check(Array.isArray(week) && week.length>0 && week.length<=7 && week.every(d=>Number.isInteger(d)&&d>=0&&d<7),'请选择每周工作日');
@@ -150,7 +170,7 @@ function apply(state,month,body,input) {
     else next.jobs.push(job);
   } else if (action === 'receipt') {
     const amount = money(body.amount,true);
-    check(body.target==='base' ? before.plan.mode!=='piece' : scoped(before.jobs,body.target),'请选择对应的工作');
+    check(body.target==='base' ? before.plan.mode!=='piece'||before.base+before.extra>0 : scoped(before.jobs,body.target),'请选择对应的工作');
     const r = {id:randomUUID(),month,target:body.target,amount};
     if (body.source) {
       const entry = describe(state,month,input).available.find(b=>b.id===body.source);
@@ -164,7 +184,7 @@ function apply(state,month,body,input) {
     }
     next.receipts.push(r);
   } else if (action==='remove') {
-    check(['receipts','jobs','leaves'].includes(body.list) && scoped(before[body.list],id),'记录不存在');
+    check(['receipts','jobs','leaves','adjustments'].includes(body.list) && scoped(before[body.list],id),'记录不存在');
     check(!before.receipts.some(r=>r.target===id),'这份工作已有收款，请先撤销关联');
     next[body.list] = next[body.list].filter(r=>r.id!==id);
   } else throw new InputError('不支持的操作');
@@ -172,7 +192,7 @@ function apply(state,month,body,input) {
   next.plans[month] ||= before.plan;
   const after = calendarView(next,month,input);
   check(after.deducted<=after.base,'扣款超过月薪，请核对假期或扣款规则');
-  check(after.plan.mode!=='piece' || !after.receipts.some(r=>r.target==='base'),'请先核对并撤销基本工资的收款');
+  check(after.plan.mode!=='piece' || after.base+after.extra>0 || !after.receipts.some(r=>r.target==='base'),'请先核对并撤销基本工资的收款');
   check(next.jobs.length+next.leaves.length+next.receipts.length<=20000,'已达试用记录上限');
   next.revision++;
   return next;
@@ -200,4 +220,4 @@ function createPayroll(dir) {
   }
   return {read,run};
 }
-module.exports = {createPayroll,InputError,daysOf};
+module.exports = {createPayroll,InputError,daysOf,calendarView};

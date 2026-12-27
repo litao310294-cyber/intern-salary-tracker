@@ -63,6 +63,16 @@ function messageText(raw, depth = 0) {
   const type = h['content-type'] || 'text/plain';
   if (/^attachment/i.test(h['content-disposition'])) return '';
   const body = raw.slice(split.index + split[0].length);
+  if (/^message\/rfc822\b/i.test(type)) {
+    const innerRaw = body.replace(/^\r?\n/, '');
+    const innerSplit = /\r?\n\r?\n/.exec(innerRaw);
+    const innerHead = innerSplit ? headers(Buffer.from(innerRaw.slice(0, innerSplit.index), 'latin1')) : {};
+    const meta = [
+      innerHead.from ? 'From: ' + innerHead.from : '',
+      innerHead['message-id'] ? 'Message-ID: ' + innerHead['message-id'] : ''
+    ].filter(Boolean).join('\n');
+    return (meta ? meta + '\n' : '') + messageText(innerRaw, depth + 1);
+  }
   if (/^multipart\//i.test(type)) {
     const boundary = /(?:^|;)\s*boundary\s*=\s*"?([^";\s]+)/i.exec(type);
     if (!boundary || boundary[1].length > 150) return '';
@@ -110,7 +120,7 @@ function parseNotice(text, received) {
   const content = s.slice(start.index + start[0].length, start.index + start[0].length + 220);
   // Card purchase alerts put the channel and payee before the amount, without
   // a currency prefix. Keep the channel separate from any actual merchant.
-  const quick = /^((?:[01]\d|2[0-3]):[0-5]\d)(?::[0-5]\d)?在([^,。;]{1,96}?)快捷支付(?:人民币)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)元(?=,|。|;|$)/.exec(content);
+  const quick = /^((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)在([^,。;]{1,96}?)快捷支付(?:人民币)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)元(?=,|。|;|$)/.exec(content);
   if (quick) {
     const amount = cents(quick[3]);
     const rest = content.slice(quick[0].length);
@@ -120,24 +130,146 @@ function parseNotice(text, received) {
     const via = channel ? channel[1].replace('财付通-微信支付', '微信支付') : '';
     const shop = quick[2].slice(channel?.[0].length || 0);
     const scan = /^(?:扫二维码付款|扫码付款|扫码支付|二维码付款|付款码支付|二维码收款|商户消费)$/.test(shop);
-    return { kind: 'debit', date, time: quick[1], received, tail: start[1], channel: via,
+    return { kind: 'debit', date, time: quick[1].slice(0,5), ...(quick[1].length===8?{exactTime:quick[1]}:{}), received, tail: start[1], channel: via,
       label: scan ? '扫码付款' : '快捷支付', amount, balance: cents(balance?.[1]),
       merchant: scan ? '' : shop.replace(/\d{7,}/g, '***').slice(0, 64) };
   }
-  const transaction = /^(?:\d{1,2}:\d{2}(?::\d{2})?)?([^,。;]{1,45}?)人民币[:¥]?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=元|[,。;](?!\d)|$)/.exec(content);
+  const transaction = /^(?:\d{1,2}:\d{2}(?::\d{2})?)?([^,。;]{1,45}?)(?:(?:人民币[:¥]?|¥)((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=元|[,。;](?!\d)|$)|((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)元(?=,|。|;|\(|$))/.exec(content);
   if (!date || !transaction) return pending;
-  const label = transaction[1];
-  if (/余额|失败|未成功|取消|冻结|解冻|未完成|撤销/.test(label)) return pending;
+  let label = transaction[1];
+  if ((!transaction[2] && label.includes('快捷支付')) || /余额|失败|未成功|取消|冻结|解冻|未完成|撤销|外币|美元|港币|欧元|日元|英镑|USD|HKD|EUR|JPY|GBP/i.test(label)) return pending;
   const kind = types.find(([, pattern]) => pattern.test(label))?.[0];
-  const amount = cents(transaction[2]);
+  const amount = cents(transaction[2] || transaction[3]);
   if (!kind || !(amount > 0)) return pending;
   const rest = content.slice(transaction[0].length);
   const balance = /余额:?(?:人民币|¥)?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?)(?=元|[,。;](?!\d)|$)/.exec(rest);
+  // Append only known safe fund-transfer tags from trailing parentheses (never person names).
+  const memoTag = /\(([^()]{1,40})\)/.exec(rest)?.[1];
+  const safeTag = memoTag && /(零钱通提现|零钱通转出|微信零钱提现|余额宝转出|余额宝提现|理财赎回|代发工资|工资|薪金|退款)/.exec(memoTag)?.[1];
+  if (safeTag && !label.includes(safeTag)) label = label + ' · ' + safeTag;
   // Keep only the payee of a purchase. A transfer may contain a person's name.
   const merchant = kind === 'debit' && /(?:收方|商户(?:名称)?|收款方):?([^,。;]{1,48})/.exec(rest);
-  const clock = /^((?:[01]\d|2[0-3]):[0-5]\d)/.exec(content);
-  return { kind, date, ...(clock ? { time: clock[1] } : {}), received, tail: start[1], label, amount, balance: cents(balance?.[1]),
+  const clock = /^((?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)/.exec(content);
+  return { kind, date, ...(clock ? { time: clock[1].slice(0,5), ...(clock[1].length===8?{exactTime:clock[1]}:{}) } : {}), received, tail: start[1], label, amount, balance: cents(balance?.[1]),
     merchant: merchant ? merchant[1].replace(/\d{7,}/g, '***') : '' };
 }
 
-module.exports = { SENDER, SUBJECT, headers, isNotice, messageText, parseNotice };
+function extractAddress(value) {
+  const s = String(value || '').trim();
+  const m = /^(?:[^<>]*<([^<>]+)>|([^<>\s]+))$/.exec(s);
+  return m ? (m[1] || m[2]).trim().toLowerCase() : '';
+}
+
+function isForwardedNotice(fields, text) {
+  if (isNotice(fields)) return false;
+  const fromAddr = extractAddress(fields.from);
+  const at = fromAddr.lastIndexOf('@');
+  if (at < 0) return false;
+  const fromDomain = fromAddr.slice(at + 1);
+  if (!TRUSTED_FORWARD_PROVIDERS.some(p => domainMatches(fromDomain, p.domains))) return false;
+  return String(text || '').toLowerCase().includes(SENDER);
+}
+
+function stripQuotes(text) {
+  return String(text || '').replace(/^[ \t]*>+[ \t]?/gm, '');
+}
+
+function forwardedNoticeKey(text, parsed, fallbackRaw) {
+  const embedded = /(?:^|\r?\n)[ \t]*message-id[ \t]*:[ \t]*([^\r\n]{4,160})/i.exec(String(text || ''));
+  if (embedded) return embedded[1].trim();
+  if (parsed && parsed.kind && parsed.kind !== 'pending') {
+    return 'fwd:' + [parsed.tail || '', parsed.date || '', parsed.time || '', parsed.kind, parsed.amount || 0, parsed.balance ?? ''].join('|');
+  }
+  return fallbackRaw;
+}
+
+const TRUSTED_FORWARD_PROVIDERS = [
+  { id: 'qq', label: 'QQ 邮箱', domains: ['qq.com', 'foxmail.com'], urlHosts: ['qq.com'] },
+  { id: 'netease', label: '网易邮箱', domains: ['163.com', '126.com', 'yeah.net', 'netease.com'], urlHosts: ['163.com', '126.com', 'yeah.net', 'netease.com'] },
+  { id: 'gmail', label: 'Gmail', domains: ['google.com', 'gmail.com'], urlHosts: ['google.com'] },
+  { id: 'outlook', label: 'Outlook', domains: ['outlook.com', 'hotmail.com', 'live.com', 'microsoft.com'], urlHosts: ['outlook.com', 'live.com', 'microsoft.com'] },
+  { id: 'icloud', label: 'iCloud 邮箱', domains: ['icloud.com', 'apple.com'], urlHosts: ['icloud.com', 'apple.com'] },
+  { id: 'sina', label: '新浪邮箱', domains: ['sina.com', 'sina.cn'], urlHosts: ['sina.com', 'sina.cn', 'sina.com.cn'] },
+  { id: 'aliyun', label: '阿里邮箱', domains: ['aliyun.com', 'alibaba-inc.com'], urlHosts: ['aliyun.com', 'alibaba-inc.com'] }
+];
+
+function domainMatches(host, allowed) {
+  const h = String(host || '').toLowerCase();
+  return allowed.some(d => h === d || h.endsWith('.' + d));
+}
+
+function safeConfirmUrls(text, allowedHosts) {
+  const found = [];
+  const seen = new Set();
+  const matches = String(text || '').match(/https:\/\/[^\s<>"')\]。，；]+/gi) || [];
+  for (let raw of matches) {
+    raw = raw.replace(/[.,;:!?]+$/, '');
+    let u;
+    try { u = new URL(raw); } catch { continue; }
+    if (u.protocol !== 'https:' || !domainMatches(u.hostname, allowedHosts)) continue;
+    if (/\.(?:png|jpe?g|gif|svg|css|js|ico|woff2?)(?:\?|$)/i.test(u.pathname)) continue;
+    if (/unsubscribe|privacy|terms|help\.|support\./i.test(u.href)) continue;
+    if (!/(?:confirm|verify|forward|validate|accept|auth|active|mail|token|code)/i.test(u.pathname + u.search)) continue;
+    if (seen.has(u.href)) continue;
+    seen.add(u.href);
+    found.push(u.href);
+    if (found.length >= 2) break;
+  }
+  return found;
+}
+
+function rawHtmlParts(raw, depth = 0) {
+  if (depth > 5) return '';
+  const split = /\r?\n\r?\n/.exec(raw);
+  if (!split) return '';
+  const h = headers(Buffer.from(raw.slice(0, split.index), 'latin1'));
+  const type = h['content-type'] || 'text/plain';
+  if (/^attachment/i.test(h['content-disposition'])) return '';
+  const body = raw.slice(split.index + split[0].length);
+  if (/^message\/rfc822\b/i.test(type)) return rawHtmlParts(body.replace(/^\r?\n/, ''), depth + 1);
+  if (/^multipart\//i.test(type)) {
+    const boundary = /(?:^|;)\s*boundary\s*=\s*"?([^";\s]+)/i.exec(type);
+    if (!boundary || boundary[1].length > 150) return '';
+    return body.split('--' + boundary[1], 24).slice(1).filter(p => /^\r?\n/.test(p))
+      .map(p => rawHtmlParts(p.replace(/^\r?\n/, ''), depth + 1)).join('\n');
+  }
+  if (!/^text\/html\b/i.test(type)) return '';
+  const encoding = (h['content-transfer-encoding'] || '').toLowerCase();
+  const bytes = encoding === 'base64' ? Buffer.from(body, 'base64') :
+    encoding === 'quoted-printable' ? quoted(body) : Buffer.from(body, 'latin1');
+  const charset = /charset\s*=\s*"?([^";\s]+)/i.exec(type);
+  return decode(bytes, charset?.[1]);
+}
+
+function extractForwardConfirm(fields, text, rawHtml = '', received = Date.now()) {
+  const fromAddr = extractAddress(fields.from);
+  const at = fromAddr.lastIndexOf('@');
+  if (at < 0) return null;
+  const fromDomain = fromAddr.slice(at + 1);
+  const provider = TRUSTED_FORWARD_PROVIDERS.find(p => domainMatches(fromDomain, p.domains));
+  if (!provider) return null;
+  const subject = headerText(fields.subject || '').trim().slice(0, 120);
+  const combined = subject + '\n' + String(text || '');
+  if (!/(?:自动转发|邮件转发|转发请求|转发至|转发到|forwarding|forward\s+mail|confirmation\s+code|confirm.*forward|verify.*forward)/i.test(combined)) {
+    return null;
+  }
+  const hrefUrls = (String(rawHtml || '').match(/href=["'](https:\/\/[^"']+)["']/gi) || [])
+    .map(m => m.slice(6, -1).replace(/&amp;/gi, '&')).join('\n');
+  const urls = safeConfirmUrls(hrefUrls + '\n' + String(text || ''), provider.urlHosts);
+  const codeMatch = /(?:验证码|确认码|confirmation\s*code|verification\s*code)\s*[:：]?\s*(\d{4,10})/i.exec(String(text || ''));
+  const code = codeMatch ? codeMatch[1] : '';
+  if (!urls.length && !code) return null;
+  return {
+    provider: provider.label,
+    subject: subject || `${provider.label} 转发确认`,
+    urls,
+    code,
+    received,
+    expiresAt: received + 24 * 3600 * 1000
+  };
+}
+
+module.exports = {
+  SENDER, SUBJECT, headers, isNotice, isForwardedNotice, stripQuotes,
+  forwardedNoticeKey, messageText, rawHtmlParts, extractForwardConfirm, parseNotice
+};

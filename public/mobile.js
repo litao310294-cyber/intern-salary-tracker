@@ -201,6 +201,7 @@
   let calExpanded = false, offset = 0, month = false, cloud = false, busy = false, version = '', lastDay = '', generation = 0;
   let queue = [], index = 0, editing, revision, focusDay, sheetSign = 1, toastTimer, frameTimer;
   let petFrame = 0, petWaveUntil = 0, lastLiveKey = '', activeThemeSkin = '';
+  let agentHistory = [], agentBusy = false, agentEnabled = null;
   const petCache = {};
 
   function getPetImg(skin) {
@@ -220,6 +221,10 @@
     </div>
     <header class="m-header"></header>
     <main class="m-main"></main>
+    <button type="button" class="m-agent-fab" data-act="agentsheet" aria-label="AI 助手">
+      <canvas id="mAgentCanvas" width="192" height="208"></canvas>
+      <span>问我</span>
+    </button>
     <nav class="m-tabbar" aria-label="手机导航"></nav>
     <dialog class="m-sheet" aria-labelledby="sheetTitle"></dialog>
     <output class="m-toast" role="status" hidden></output>
@@ -323,7 +328,26 @@
   function syncInfo() {
     const data = bank.snapshot;
     if (data.guest) return { dotCls: '', status: '模拟账本', shortStatus: '体验' };
-    if (data.cached && !data.error && !data.busy) return { dotCls: '', status: '离线账本', shortStatus: '离线' };
+    if (data.cached && !data.error && !data.busy) {
+      if (data.inboundEnabled && data.inboundAddress) {
+        return {
+          dotCls: 'online',
+          status: data.lastInboundAt ? '自动收信 ' + money.localTime(data.lastInboundAt).slice(11, 16) : '专属邮箱就绪',
+          shortStatus: data.lastInboundAt ? '已收信' : '已就绪'
+        };
+      }
+      return { dotCls: '', status: '离线账本', shortStatus: '离线' };
+    }
+    if (!data.connected && data.inboundEnabled && data.inboundAddress) {
+      if (data.forwardConfirm) {
+        return { dotCls: 'error', status: '待确认转发', shortStatus: '待确认' };
+      }
+      return {
+        dotCls: 'online',
+        status: data.lastInboundAt ? '自动收信 ' + money.localTime(data.lastInboundAt).slice(11, 16) : '专属邮箱就绪',
+        shortStatus: data.lastInboundAt ? '已收信' : '已就绪'
+      };
+    }
     const dotCls = data.error ? 'error' : data.connected ? 'online' : '';
     const status = data.working || data.busy
       ? '同步中'
@@ -548,8 +572,9 @@
   }
 
   const INLINE_PICKS = [
-    ['food:breakfast', '早餐'], ['food:lunch', '午餐'], ['food:dinner', '晚餐'], ['food:delivery', '外卖'],
-    ['transport:bus', '公交'], ['transport:metro', '地铁'], ['ai:api', 'AI 中转']
+    ['food:lunch', '午餐'], ['food:dinner', '晚餐'], ['food:delivery', '外卖'],
+    ['shopping:necessities', '日用品'], ['shopping:laundry', '洗衣洗鞋'],
+    ['transport:bus', '公交'], ['transport:metro', '地铁']
   ];
 
   function reviewCardHtml(items) {
@@ -736,7 +761,7 @@
       const dayTitle = `${key === today() ? '今天 · ' : ''}${dateLabel(key)}`;
       const sumParts = [];
       if (stats.spent) sumParts.push('支出 ' + amountPlain(stats.spent));
-      if (stats.incoming) sumParts.push('收入 ' + amountPlain(stats.incoming));
+      if (stats.income) sumParts.push('收入 ' + amountPlain(stats.income));
       html += `<div class="m-day-group">
         <div class="m-day-head"><strong>${esc(dayTitle)}</strong><span>${sumParts.join(' · ')}</span></div>
         <div class="m-tx-list">${rows.slice(0, left).map(transaction).join('')}</div>
@@ -745,10 +770,127 @@
     }
 
     if (!html) {
-      return `<div class="m-card m-empty">${bank.snapshot.cached ? '离线账本中暂无符合条件的流水' : bank.snapshot.connected ? '当前范围暂无符合条件的流水' :
-        bank.snapshot.hosted ? btn('mailSetup', '连接 QQ 邮箱，自动同步招行通知', 'm-ghost-btn') : '邮箱未连接'}</div>`;
+      return `<div class="m-card m-empty">${bank.snapshot.inboundEnabled && bank.snapshot.inboundAddress && !bank.snapshot.connected
+        ? `<span>专属收信邮箱已就绪，招行消费后自动入账</span>${btn('mailSetup', '复制专属收信地址', 'm-ghost-btn')}`
+        : bank.snapshot.cached ? '离线账本中暂无符合条件的流水' : bank.snapshot.connected ? '当前范围暂无符合条件的流水' :
+        bank.snapshot.hosted ? btn('mailSetup', '连接邮箱，自动同步招行通知', 'm-ghost-btn') : '邮箱未连接'}</div>`;
     }
     return html + (list.length > limit ? btn('more', '加载更多流水', 'm-ghost-btn') : '');
+  }
+
+  const BUDGET_CATS = ['food', 'transport', 'ai', 'shopping', 'living', 'fun', 'subscription', 'learning', 'health', 'other'];
+
+  function budgetCardHtml(stats) {
+    const s = attendance.settings;
+    if (!['本月', '计薪期'].includes(period)) return '';
+    const report = money.budgetReport(stats, s);
+    if (!report.total && !report.categories.length) {
+      return `<div class="m-card m-budget-card empty">
+        <div>
+          <strong>本月预算</strong>
+          <small>设定总预算和餐饮 / AI 消费上限，超支前主动提醒</small>
+        </div>
+        ${btn('budgetsheet', '设预算', 'm-pill-cta')}
+      </div>`;
+    }
+    const bar = (item, title, showSub = true) => {
+      const pct = Math.min(100, Math.max(0, item.pct));
+      const remTxt = attendance.privacy
+        ? '***'
+        : item.remaining < 0
+          ? `超支 ${amountPlain(Math.abs(item.remaining))}`
+          : `剩 ${amountPlain(item.remaining)}`;
+      return `<div class="m-bud-row ${item.level}">
+        <div class="m-bud-top">
+          <span>${esc(title)}</span>
+          <b>${attendance.privacy ? '***' : `${amountPlain(item.spent)} / ${amountPlain(item.limit)}`}</b>
+        </div>
+        <div class="m-bud-track"><i style="width:${attendance.privacy ? 0 : pct.toFixed(1)}%"></i></div>
+        ${showSub ? `<div class="m-bud-sub"><span>${attendance.privacy ? '已隐藏' : Math.round(item.pct) + '%'}</span><em>${esc(remTxt)}</em></div>` : ''}
+      </div>`;
+    };
+    const topCats = report.categories.slice(0, 3);
+    const moreCats = report.categories.length - topCats.length;
+    return `<section class="m-card m-budget-card">
+      <div class="m-card-head">
+        <h3>${period === '计薪期' ? '本期预算' : '本月预算'}${report.overCount ? ` <span class="m-btag danger">超支 ${report.overCount}</span>` : report.warnCount ? ` <span class="m-btag warn">预警 ${report.warnCount}</span>` : ''}</h3>
+        ${btn('budgetsheet', '管理', 'm-text-btn')}
+      </div>
+      ${report.total ? bar(report.total, '总预算', true) : ''}
+      ${topCats.length ? `<div class="m-bud-cats">${topCats.map(c => bar(c, c.label, true)).join('')}</div>` : ''}
+      ${moreCats > 0 ? `<div class="m-bud-more">还有 ${moreCats} 项分类预算 · 点管理查看全部</div>` : ''}
+    </section>`;
+  }
+
+  function analyticsCardHtml() {
+    const all = bank.snapshot.entries || [];
+    if (!all.length) return '';
+    const trend = money.monthlyTrend(all, 6);
+    const cards = money.cardOverview(all);
+    const hasTrend = trend.months.some(m => m.hasData);
+    if (!hasTrend && !cards.hasBalance) return '';
+
+    let chartHtml = '';
+    if (hasTrend) {
+      const W = 330, H = 96, top = 12, bottom = 20;
+      const plotH = H - top - bottom;
+      const maxVal = Math.max(trend.maxFlow, 100);
+      const slot = W / trend.months.length;
+      const bw = 11;
+      const bars = trend.months.map((m, i) => {
+        const cx = slot * i + slot / 2;
+        const hIn = attendance.privacy ? 0 : Math.max(m.incoming ? 2 : 0, (m.incoming / maxVal) * plotH);
+        const hSp = attendance.privacy ? 0 : Math.max(m.spent ? 2 : 0, (m.spent / maxVal) * plotH);
+        const yIn = H - bottom - hIn;
+        const ySp = H - bottom - hSp;
+        return `<g>
+          <rect x="${(cx - bw - 1.5).toFixed(1)}" y="${yIn.toFixed(1)}" width="${bw}" height="${hIn.toFixed(1)}" rx="3" stroke="none" style="fill:var(--good);opacity:${m.hasData ? 0.88 : 0.2}"/>
+          <rect x="${(cx + 1.5).toFixed(1)}" y="${ySp.toFixed(1)}" width="${bw}" height="${hSp.toFixed(1)}" rx="3" stroke="none" style="fill:var(--warm);opacity:${m.hasData ? 0.9 : 0.2}"/>
+          <text x="${cx.toFixed(1)}" y="${H - 4}" text-anchor="middle" stroke="none" style="fill:var(--muted);font-size:10px">${m.label}</text>
+        </g>`;
+      }).join('');
+      const lastActive = [...trend.months].reverse().find(m => m.hasData) || trend.months.at(-1);
+      const srText = attendance.privacy ? '***' : (lastActive.savingsRate == null ? '—' : lastActive.savingsRate.toFixed(0) + '%');
+      chartHtml = `
+        <div class="m-an-kpis">
+          <div><small>近6月净结余</small><b class="${trend.totalNet < 0 ? 'neg' : 'pos'}">${attendance.privacy ? '***' : (trend.totalNet >= 0 ? '+' : '−') + amountPlain(Math.abs(trend.totalNet))}</b></div>
+          <div><small>${lastActive.label}储蓄率</small><b>${srText}</b></div>
+          <div><small>均月支出</small><b>${attendance.privacy ? '***' : amountPlain(Math.round(trend.totalSpent / Math.max(1, trend.months.filter(m => m.hasData).length)))}</b></div>
+        </div>
+        <div class="m-chart-legend" style="margin-top:8px">
+          <span><i class="inc"></i>收入</span>
+          <span><i class="exp"></i>支出</span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible">${bars}</svg>`;
+    }
+
+    let cardsHtml = '';
+    if (cards.hasBalance) {
+      const total = Math.max(1, cards.cards.reduce((a, c) => a + Math.max(0, c.balance), 0));
+      cardsHtml = `<div class="m-assets">
+        <div class="m-assets-head">
+          <span>银行卡资产</span>
+          <b>${amountPlain(cards.totalBalance)}</b>
+        </div>
+        ${cards.cards.map(c => {
+          const share = Math.min(100, Math.max(0, (Math.max(0, c.balance) / total) * 100));
+          return `<div class="m-asset-row">
+            <span>尾号 ${esc(c.tail)}</span>
+            <div class="m-asset-bar"><i style="width:${attendance.privacy ? 0 : share.toFixed(1)}%"></i></div>
+            <b>${amountPlain(c.balance)}</b>
+          </div>`;
+        }).join('')}
+      </div>`;
+    }
+
+    return `<section class="m-card m-analytics-card">
+      <div class="m-card-head">
+        <h3>收支趋势与资产</h3>
+        <span class="m-an-sub">近 6 个月</span>
+      </div>
+      ${chartHtml}
+      ${cardsHtml}
+    </section>`;
   }
 
   function ledger() {
@@ -786,7 +928,7 @@
         <div class="m-l-meta">
           <div class="m-meta-box">
             <small>${scopeName}收入</small>
-            <b class="in">${amountPlain(available ? stats.incoming : null)}</b>
+            <b class="in">${amountPlain(available ? stats.income : null)}</b>
             <span>${stats.provisionalCount ? `含 ${stats.provisionalCount} 笔待确认转入` : '工资与其他入账'}</span>
           </div>
           <div class="m-meta-box">
@@ -798,7 +940,9 @@
       </section>
 
       ${reviewCardHtml(items)}
+      ${budgetCardHtml(stats)}
       ${categorySectionHtml(stats)}
+      ${analyticsCardHtml()}
 
       ${major && money.subcategories[major]?.length ? `<div class="m-sub-rail">
         ${btn('minor', '全部' + money.labels[major], !minor ? 'm-sub-pill active' : 'm-sub-pill', '')}
@@ -957,12 +1101,20 @@
     const isRest = lunar.statutory?.type === 'rest';
     const isWork = lunar.statutory?.type === 'work';
     const isPayday = cell.day === attendance.settings.payday;
+    const payMode = attendance.settings.payMode || 'daily';
+    const sessCount = Array.isArray(rec.sessions) ? rec.sessions.length : 0;
     const workday = (!cell.isWeekend && !isRest) || isWork;
-    const showCap = workday || rec.am || rec.pm;
+    const showCap = payMode === 'daily' && (workday || rec.am || rec.pm);
 
     let sub = '', subCls = '';
-    if (rec.am || rec.pm || metrics.extra !== 0) {
+    if (payMode === 'per_session' && (sessCount > 0 || metrics.extra !== 0)) {
+      sub = attendance.privacy ? '***' : (sessCount ? `${sessCount}次` : (metrics.grossPay >= 0 ? '+' : '') + Math.round(metrics.grossPay));
+      subCls = 'wage';
+    } else if (payMode === 'daily' && (rec.am || rec.pm || metrics.extra !== 0)) {
       sub = attendance.privacy ? '***' : (metrics.grossPay >= 0 ? '+' : '') + Math.round(metrics.grossPay);
+      subCls = 'wage';
+    } else if (payMode === 'monthly' && metrics.extra !== 0) {
+      sub = attendance.privacy ? '***' : (metrics.extra >= 0 ? '+' : '') + Math.round(metrics.extra);
       subCls = 'wage';
     } else if (isRest) {
       sub = lunar.festival || '休';
@@ -992,8 +1144,83 @@
     </button>`;
   }
 
+  function goalCardHtml(summaryRange, summary) {
+    const s = attendance.settings;
+    if (!s.goalEnabled) return '';
+    const g = money.goalSummary({
+      mode: s.goalMode || 'net',
+      target: s.goalTarget,
+      title: s.goalTitle,
+      entries: bank.snapshot.entries || [],
+      cycleStart: summaryRange.startKey,
+      cycleEnd: summaryRange.endKey,
+      latestBalance: bank.latestBalance()?.balance ?? null,
+      earnedGross: summary.totalGrossPay
+    });
+    const savedTxt = attendance.privacy ? '***' : (!g.ready || g.saved == null ? '待同步' : '¥' + g.saved.toFixed(g.saved % 1 === 0 ? 0 : 2));
+    return `<section class="m-goal-card">
+      <div class="m-goal-top">
+        <div class="m-goal-title-wrap">
+          <span class="m-goal-title">${esc(g.title)}</span>
+          <span class="m-goal-mode">${esc(g.modeLabel)}</span>
+        </div>
+        <button type="button" class="m-text-btn" data-act="goalsheet">设置</button>
+      </div>
+      <div class="m-goal-nums">
+        <b>${esc(savedTxt)}</b>
+        <span>/ ¥${Math.round(g.target)}</span>
+        <em>${attendance.privacy || !g.ready ? '—' : g.pct.toFixed(1) + '%'}</em>
+      </div>
+      <div class="m-bud-track"><i style="width:${attendance.privacy ? 0 : g.pct.toFixed(1)}%"></i></div>
+    </section>`;
+  }
+
+  function proactivePillHtml(L) {
+    if (attendance.privacy) return '';
+    const alerts = money.proactiveAlerts({
+      entries: bank.snapshot.entries || [],
+      settings: attendance.settings,
+      largeLimit: bank.largeLimit(),
+      workInfo: { hasPunch: Boolean(L.rec.am || L.rec.pm), minsLeft: L.nowSec < L.endSec ? (L.endSec - L.nowSec) / 60 : 0 }
+    });
+    if (!alerts.length) return '';
+    const top = alerts[0];
+    return `<button type="button" class="m-pet-alert ${esc(top.level)}" data-act="alertgo" data-val="${esc(top.target)}">
+      <span class="m-pet-alert-dot"></span>
+      <span class="m-pet-alert-txt">${esc(top.text)}</span>
+      <span class="m-pet-alert-arr">›</span>
+    </button>`;
+  }
+
+  function sessionPresetsOf() {
+    const raw = attendance.settings.sessionPresets;
+    if (Array.isArray(raw) && raw.length) return raw;
+    return [{ id: 'p1', label: '单节课', amount: 40 }, { id: 'p2', label: '连堂课', amount: 80 }];
+  }
+
+  function sessionGridHtml(rec, key = '') {
+    const presets = sessionPresetsOf();
+    const list = Array.isArray(rec.sessions) ? rec.sessions : [];
+    const counts = new Map();
+    for (const item of list) counts.set(item.label + '|' + item.amount, (counts.get(item.label + '|' + item.amount) || 0) + 1);
+    const buttons = presets.map((p, i) => {
+      const c = counts.get(p.label + '|' + p.amount) || 0;
+      return `<button type="button" class="m-sess-btn${c > 0 ? ' has' : ''}" data-act="addsession" data-val="${esc(key)}|${i}">
+        <span class="m-sess-top"><b>${esc(p.label)}</b><span>${attendance.privacy ? '***' : '+¥' + p.amount}</span></span>
+        <span class="m-sess-sub">${c > 0 ? `已记 ${c} 次 · 再点 +1` : '轻触记 1 次'}</span>
+      </button>`;
+    }).join('');
+    const chips = list.length ? `<div class="m-sess-list">${list.map(item => `
+      <span class="m-sess-chip">
+        <span>${esc(item.label)} ${attendance.privacy ? '***' : '¥' + item.amount}${item.time ? ' · ' + esc(item.time) : ''}</span>
+        <button type="button" data-act="remsession" data-val="${esc(key)}|${esc(item.id)}" aria-label="删除此条">×</button>
+      </span>`).join('')}</div>` : '';
+    return `<div class="m-sess-grid${presets.length === 1 ? ' single' : ''}">${buttons}</div>${chips}`;
+  }
+
   function workplace() {
     const s = attendance.settings;
+    const payMode = s.payMode || 'daily';
     const L = liveState();
     lastLiveKey = L.structKey;
 
@@ -1024,41 +1251,103 @@
       ? ` · 含${todayMetrics.extra > 0 ? '补贴' : '扣款'} ${wagePlain(Math.abs(todayMetrics.extra))}`
       : '';
 
-    return `
-      <section class="m-punch-hero">
-        <div class="m-punch-hero-lbl">今日已赚</div>
-        <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(L.earned, 3)}</div>
-        <div class="m-punch-cap" id="mHeroCap">${esc(L.text)}</div>
-      </section>
-
-      <section class="m-daybar">
-        <canvas id="mPetWalker" class="m-pet-walker" width="192" height="208" data-act="pet" style="left:calc((100% - 50px) * ${L.dayProgress.toFixed(4)})"></canvas>
-        <div class="m-track">
-          ${segmentBtn('am', todayRec, { isToday: true, L })}
-          ${segmentBtn('pm', todayRec, { isToday: true, L })}
-        </div>
-        <div class="m-ticks">
-          <span>${fmtHM(L.startSec)}</span>
-          <span>${fmtHM(L.midSec)}</span>
-          <span>${fmtHM(L.endSec)}</span>
-        </div>
-      </section>
-
-      <div class="m-acts-row">
-        <span class="m-acts-summary">当日工资 <b>${wagePlain(todayMetrics.grossPay)}</b>${extraTag}</span>
+    let heroBlock = '', trackBlock = '', actsBlock = '', perNum = '', perMeta = '';
+    if (payMode === 'per_session') {
+      const todayCnt = Array.isArray(todayRec.sessions) ? todayRec.sessions.length : 0;
+      const periodCnt = summary.sessionCount || 0;
+      heroBlock = `
+        <section class="m-punch-hero">
+          <div class="m-punch-hero-lbl">今日按次收入 · ${todayCnt} 次</div>
+          <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(todayMetrics.grossPay, 2)}</div>
+          <div class="m-punch-cap">轻触下方按钮可重复记次 · 随时可删</div>
+          ${proactivePillHtml(L)}
+        </section>`;
+      trackBlock = `<section class="m-daybar sess">
+        <canvas id="mPetWalker" class="m-pet-walker" width="192" height="208" data-act="pet" style="left:calc(100% - 58px)"></canvas>
+        ${sessionGridHtml(todayRec, todayKey)}
+      </section>`;
+      actsBlock = `<div class="m-acts-row">
+        <span class="m-acts-summary">今日合计 <b>${wagePlain(todayMetrics.grossPay)}</b>${extraTag}</span>
         <div class="m-pill-group">
-          <button type="button" class="m-glass-pill" data-act="punch" data-val="full">${icon('bolt')}全天</button>
-          <button type="button" class="m-glass-pill" data-act="punch" data-val="clear">${icon('undo')}撤销</button>
+          <button type="button" class="m-glass-pill" data-act="clearsessions" data-val="${todayKey}">${icon('undo')}清空今日</button>
           <button type="button" class="m-glass-pill" data-act="date" data-val="${todayKey}">${icon('note')}备注</button>
         </div>
-      </div>
+      </div>`;
+      perNum = wagePlain(summary.totalGrossPay);
+      perMeta = `累计 ${periodCnt} 次${summary.totalExtra ? ` · 补贴 ${wagePlain(summary.totalExtra)}` : ''}`;
+    } else if (payMode === 'monthly') {
+      const mw = Number(s.monthlyWage) || 0;
+      heroBlock = `
+        <section class="m-punch-hero">
+          <div class="m-punch-hero-lbl">固定月薪</div>
+          <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(mw, 2)}</div>
+          <div class="m-punch-cap">${mw > 0 ? '无需每日打卡 · 收入簿登记请假及工作量' : '还没填月工资 · 点右下「我的」去设置'}</div>
+          ${proactivePillHtml(L)}
+        </section>`;
+      trackBlock = `<section class="m-daybar monthly">
+        <canvas id="mPetWalker" class="m-pet-walker" width="192" height="208" data-act="pet" style="left:calc(100% - 58px)"></canvas>
+        <div class="m-monthly-banner">
+          <div>
+            <strong>本期应发估算 ${wagePlain(mw + summary.totalExtra)}</strong>
+            <small>固定月薪 ${wagePlain(mw)}${summary.totalExtra ? ` · 补贴/扣款 ${wagePlain(summary.totalExtra)}` : ''}</small>
+          </div>
+          <button type="button" class="m-pill-cta" data-act="settings">改月薪</button>
+        </div>
+      </section>`;
+      actsBlock = `<div class="m-acts-row">
+        <span class="m-acts-summary">需要请假折算？去<b>收入簿</b>精准扣薪</span>
+        <div class="m-pill-group">
+          <button type="button" class="m-glass-pill" data-act="payroll">收入簿</button>
+          <button type="button" class="m-glass-pill" data-act="date" data-val="${todayKey}">${icon('note')}备注</button>
+        </div>
+      </div>`;
+      perNum = wagePlain(mw + summary.totalExtra);
+      perMeta = `固定月薪 · 补贴/扣款 ${wagePlain(summary.totalExtra)}`;
+    } else {
+      heroBlock = `
+        <section class="m-punch-hero">
+          <div class="m-punch-hero-lbl">今日已赚</div>
+          <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(L.earned, 3)}</div>
+          <div class="m-punch-cap" id="mHeroCap">${esc(L.text)}</div>
+          ${proactivePillHtml(L)}
+        </section>`;
+      trackBlock = `
+        <section class="m-daybar">
+          <canvas id="mPetWalker" class="m-pet-walker" width="192" height="208" data-act="pet" style="left:calc((100% - 50px) * ${L.dayProgress.toFixed(4)})"></canvas>
+          <div class="m-track">
+            ${segmentBtn('am', todayRec, { isToday: true, L })}
+            ${segmentBtn('pm', todayRec, { isToday: true, L })}
+          </div>
+          <div class="m-ticks">
+            <span>${fmtHM(L.startSec)}</span>
+            <span>${fmtHM(L.midSec)}</span>
+            <span>${fmtHM(L.endSec)}</span>
+          </div>
+        </section>`;
+      actsBlock = `
+        <div class="m-acts-row">
+          <span class="m-acts-summary">当日工资 <b>${wagePlain(todayMetrics.grossPay)}</b>${extraTag}</span>
+          <div class="m-pill-group">
+            <button type="button" class="m-glass-pill" data-act="punch" data-val="full">${icon('bolt')}全天</button>
+            <button type="button" class="m-glass-pill" data-act="punch" data-val="clear">${icon('undo')}撤销</button>
+            <button type="button" class="m-glass-pill" data-act="date" data-val="${todayKey}">${icon('note')}备注</button>
+          </div>
+        </div>`;
+      perNum = wagePlain(summary.totalGrossPay);
+      perMeta = `出勤 ${summary.totalUnits} 天 · 全天 ${summary.fullDays} · 半天 ${summary.singleHalfCount}${summary.totalExtra ? ` · 补贴 ${wagePlain(summary.totalExtra)}` : ''}`;
+    }
+
+    return `
+      ${heroBlock}
+      ${trackBlock}
+      ${actsBlock}
 
       <section class="m-period-card">
         <div class="m-per-top">
           <div>
             <div class="m-per-lbl">${month && calExpanded ? '本月应发' : '本期应发'} · ${rangeLabel(summaryRange)}</div>
-            <div class="m-per-num">${wagePlain(summary.totalGrossPay)}</div>
-            <div class="m-per-meta">出勤 ${summary.totalUnits} 天 · 全天 ${summary.fullDays} · 半天 ${summary.singleHalfCount}${summary.totalExtra ? ` · 补贴 ${wagePlain(summary.totalExtra)}` : ''}</div>
+            <div class="m-per-num">${perNum}</div>
+            <div class="m-per-meta">${perMeta}</div>
           </div>
           <div class="m-pay-box">
             <small>${payday.getMonth() + 1}月${payday.getDate()}日发薪</small>
@@ -1085,42 +1374,52 @@
         </button>
       </section>
 
+      ${goalCardHtml(summaryRange, summary)}
+
       <div class="m-punch-hint">点任意一天可补卡、改补贴和备注</div>
     `;
   }
 
   const PET_FRAMES = { 0: 6, 1: 8, 2: 8, 3: 4, 4: 5, 6: 6, 7: 6 };
 
+  function drawPetCanvas(canvas, row, frame) {
+    if (!canvas) return;
+    const img = getPetImg(attendance.settings.skin);
+    const ctx = canvas.getContext('2d');
+    const totalFrames = PET_FRAMES[row] || 6;
+    ctx.clearRect(0, 0, 192, 208);
+    if (img.complete && img.naturalWidth >= 192) {
+      ctx.drawImage(img, (frame % totalFrames) * 192, row * 208, 192, 208, 0, 0, 192, 208);
+    }
+  }
+
   function tick(step = true) {
-    if (!active || document.hidden || tab !== 1) return;
+    if (!active || document.hidden) return;
+    const fabCanvas = find('#mAgentCanvas');
+    if (step) petFrame = (petFrame + 1) % 24;
+    if (fabCanvas) drawPetCanvas(fabCanvas, Date.now() < petWaveUntil ? 3 : 6, petFrame);
+    if (tab !== 1) return;
     const canvas = find('#mPetWalker');
     if (!canvas) return;
     const L = liveState();
-    if (L.structKey !== lastLiveKey && !sheet.open) {
-      render();
-      return;
+    const payMode = attendance.settings.payMode || 'daily';
+    if (payMode === 'daily') {
+      if (L.structKey !== lastLiveKey && !sheet.open) {
+        render();
+        return;
+      }
+      const heroNum = find('#mHeroNum');
+      if (heroNum) heroNum.innerHTML = heroMoney(L.earned, 3);
+      const heroCap = find('#mHeroCap');
+      if (heroCap) heroCap.textContent = L.text;
+      canvas.style.left = `calc((100% - 50px) * ${L.dayProgress.toFixed(4)})`;
+      const sAm = find('#mStrip-am');
+      if (sAm) sAm.style.width = L.amPct.toFixed(2) + '%';
+      const sPm = find('#mStrip-pm');
+      if (sPm) sPm.style.width = L.pmPct.toFixed(2) + '%';
     }
-
-    const heroNum = find('#mHeroNum');
-    if (heroNum) heroNum.innerHTML = heroMoney(L.earned, 3);
-    const heroCap = find('#mHeroCap');
-    if (heroCap) heroCap.textContent = L.text;
-    canvas.style.left = `calc((100% - 50px) * ${L.dayProgress.toFixed(4)})`;
-
-    const sAm = find('#mStrip-am');
-    if (sAm) sAm.style.width = L.amPct.toFixed(2) + '%';
-    const sPm = find('#mStrip-pm');
-    if (sPm) sPm.style.width = L.pmPct.toFixed(2) + '%';
-
-    const img = getPetImg(attendance.settings.skin);
-    const ctx = canvas.getContext('2d');
-    const row = Date.now() < petWaveUntil ? 3 : L.petRow;
-    const totalFrames = PET_FRAMES[row] || 6;
-    if (step) petFrame = (petFrame + 1) % totalFrames;
-    ctx.clearRect(0, 0, 192, 208);
-    if (img.complete && img.naturalWidth >= 192) {
-      ctx.drawImage(img, (petFrame % totalFrames) * 192, row * 208, 192, 208, 0, 0, 192, 208);
-    }
+    const row = Date.now() < petWaveUntil ? 3 : (payMode === 'daily' ? L.petRow : 6);
+    drawPetCanvas(canvas, row, petFrame);
   }
 
   /* ==================== Tab 3: Profile & Character Theme Picker ==================== */
@@ -1160,21 +1459,31 @@
 
       <div class="m-section-label">薪资与周期</div>
       <div class="m-list-card">
+        ${row('settings', '计薪方式与薪资', ({ daily: wagePlain(settings.fullDayWage) + '/天', per_session: '按次 · ' + sessionPresetsOf().length + '档', monthly: wagePlain(settings.monthlyWage || 0) + '/月' })[settings.payMode || 'daily'], `日薪 / 按次(几节课) / 固定月薪 · ${settings.cycleStartDay}日起算 · ${settings.payday}日发薪`)}
         ${window.salaryWorkspace ? row('payroll', '收入簿', '查看', '月薪请假 · 课时计件 · 收款核对') : ''}
-        ${row('settings', '日薪与计薪规则', wagePlain(settings.fullDayWage) + '/天', `${settings.workStartTime}–${settings.workEndTime} · ${settings.cycleStartDay}日起算 · ${settings.payday}日发薪`)}
+        ${row('goalsheet', '储蓄目标', settings.goalEnabled ? (attendance.privacy ? '***' : '¥' + Math.round(settings.goalTarget || 5000)) : '已关闭', ({ net: '按银行净攒（收入-支出）', balance: '按银行卡余额', earned: '按考勤应发' })[settings.goalMode || 'net'])}
+        ${!bank.snapshot.guest ? row('onboarding', '新手 3 步引导', '重看', '计薪方式与自动收信邮箱设置') : ''}
       </div>
 
       <div class="m-section-label">自动看账与提醒</div>
       <div class="m-list-card">
         <div class="m-list-row">
           <div>
-            <span class="m-list-title">${data.guest ? '模拟账本' : '招行邮件同步 · ' + (data.connected ? '已连接' : data.cached ? '离线' : '未连接')}</span>
-            <span class="m-list-sub">${esc(data.guest ? '注册后可连接自己的邮箱' : data.error || data.account || (data.envManaged ? '服务端环境变量托管' : '请先连接 QQ 邮箱'))}${!data.guest && data.lastCheck ? ' · ' + money.localTime(data.lastCheck).slice(5, 16) : ''}</span>
+            <span class="m-list-title">${data.guest ? '模拟账本' : data.connected ? '招行邮件同步 · 已连接' : data.inboundEnabled && data.inboundAddress ? '招行自动收信 · 专属邮箱已就绪' : '招行邮件同步 · ' + (data.cached ? '离线' : '未连接')}</span>
+            <span class="m-list-sub">${esc(data.guest ? '注册后可获取专属收信邮箱' : data.error || data.account || (data.inboundEnabled && data.inboundAddress ? data.inboundAddress : data.envManaged ? '服务端环境变量托管' : '请先绑定专属邮箱或 QQ 邮箱'))}${!data.guest && (data.lastInboundAt || data.lastCheck) ? ' · ' + money.localTime(data.lastInboundAt || data.lastCheck).slice(5, 16) : ''}</span>
           </div>
-          ${data.guest ? '' : btn('sync', data.hosted && !data.connected ? '去连接' : '立即同步', 'm-text-btn')}
+          ${data.guest ? '' : btn(data.connected ? 'sync' : 'mailSetup', data.connected ? '立即同步' : data.inboundEnabled && data.inboundAddress ? '复制地址' : '去绑定', 'm-text-btn')}
         </div>
-        ${data.hosted && !data.guest ? row('mailSetup', '邮箱绑定与教程', '管理', '招行通知、QQ 邮箱授权与断开') : ''}
+        ${data.hosted && !data.guest ? row('mailSetup', '专属收信邮箱 / 自动转发', data.forwardConfirm ? '待确认!' : data.inboundAddress ? '一键跳转' : '管理', '一键打开 QQ/163/Gmail 设置规则与确认链接') : ''}
+        ${row('budgetsheet', '预算管理', Number(settings.monthlyBudget) > 0 ? (attendance.privacy ? '***' : '¥' + Math.round(settings.monthlyBudget) + '/月') : '未设置', Object.keys(settings.categoryBudgets || {}).length ? `已设 ${Object.keys(settings.categoryBudgets).length} 项分类上限` : '总预算与餐饮/AI 等分类上限')}
         ${row('limit', '单笔大额提醒', bank.largeLimit() ? amountPlain(bank.largeLimit()) : '已关闭', '仅标记，不影响交易')}
+        <button type="button" class="m-list-row" data-act="proactivetoggle">
+          <div>
+            <span class="m-list-title">桌宠主动提醒</span>
+            <span class="m-list-sub">超预算、大额消费、发薪日、下班倒计时</span>
+          </div>
+          <span class="m-list-val">${settings.proactivePetEnabled !== false ? '已开启' : '已关闭'}${icon('chevR')}</span>
+        </button>
       </div>
 
       <div class="m-section-label">数据与视图</div>
@@ -1201,16 +1510,14 @@
     const prevScroll = find('.filters')?.scrollLeft;
     area.innerHTML = [ledger, workplace, profile][tab]();
     if (window.salaryWorkspace && tab !== 2) {
-      area.insertAdjacentHTML('afterbegin', '<button type="button" class="m-payroll-link" data-act="payroll"><span><strong>收入簿</strong><small>月薪请假 · 课时计件 · 核对到账</small></span><b>›</b></button>');
+      area.insertAdjacentHTML('afterbegin', '<button class="m-payroll-link" data-act="home"><strong>综合账本 · 记一笔</strong><b>›</b></button><button type="button" class="m-payroll-link" data-act="payroll"><span><strong>收入簿</strong><small>月薪请假 · 课时计件 · 核对到账</small></span><b>›</b></button>');
     }
     if (prevScroll && find('.filters')) find('.filters').scrollLeft = prevScroll;
 
     clearInterval(frameTimer);
-    if (tab === 1) {
-      getPetImg(attendance.settings.skin);
-      tick(false);
-      frameTimer = setInterval(() => tick(true), 145);
-    }
+    getPetImg(attendance.settings.skin);
+    tick(false);
+    frameTimer = setInterval(() => tick(true), 160);
   }
 
   /* ==================== Bottom Sheets ==================== */
@@ -1301,17 +1608,25 @@
           <button class="m-primary-btn" type="submit">保存补贴与备注</button>
         </form>`;
 
+    const payMode = attendance.settings.payMode || 'daily';
+    const dayActionHtml = payMode === 'per_session'
+      ? `${sessionGridHtml(rec, key)}
+         <div class="m-pill-group" style="margin-top:10px">
+           <button type="button" class="m-glass-pill" data-act="clearsessions" data-val="${key}">${icon('undo')}清空这天</button>
+         </div>`
+      : `<div class="m-track">
+           ${segmentBtn('am', rec, { small: true })}
+           ${segmentBtn('pm', rec, { small: true })}
+         </div>
+         <div class="m-pill-group" style="margin-top:10px">
+           <button type="button" class="m-glass-pill" data-act="punch" data-val="full">${icon('bolt')}全天</button>
+           <button type="button" class="m-glass-pill" data-act="punch" data-val="clear">${icon('undo')}清空这天</button>
+         </div>`;
+
     openSheet(
       `${dateLabel(key)}${key === today() ? ' · 今天' : ''}`,
-      `<p class="m-sheet-sub">${lunar.fullText ? '农历' + esc(lunar.fullText) + ' · ' : ''}${esc(dayType)} · 当日工资 ${wagePlain(metrics.grossPay)}</p>
-      <div class="m-track">
-        ${segmentBtn('am', rec, { small: true })}
-        ${segmentBtn('pm', rec, { small: true })}
-      </div>
-      <div class="m-pill-group" style="margin-top:10px">
-        <button type="button" class="m-glass-pill" data-act="punch" data-val="full">${icon('bolt')}全天</button>
-        <button type="button" class="m-glass-pill" data-act="punch" data-val="clear">${icon('undo')}清空这天</button>
-      </div>
+      `<p class="m-sheet-sub">${lunar.fullText ? '农历' + esc(lunar.fullText) + ' · ' : ''}${esc(dayType)} · 当日收入 ${wagePlain(metrics.grossPay)}</p>
+      ${dayActionHtml}
       ${extraSection}
       <div class="m-sheet-footer-link">
         <span>这天银行支出 <b>${amountPlain(daySpend)}</b></span>
@@ -1320,20 +1635,94 @@
     );
   }
 
+  function budgetSheet() {
+    const s = attendance.settings;
+    const cb = s.categoryBudgets || {};
+    const fields = BUDGET_CATS.map(key => `<div class="m-form-group">
+      <label class="m-form-label">${esc(money.labels[key])}</label>
+      <input class="m-input" type="number" name="cat_${key}" min="0" max="1000000" step="1" placeholder="不限" value="${cb[key] ? esc(cb[key]) : ''}">
+    </div>`).join('');
+    openSheet('预算管理', `<p class="m-sheet-sub">填 0 或留空表示不限制，达到 80% 预警，超出 100% 提醒（双端同步）</p>
+      <form data-form="budget">
+        <div class="m-form-group">
+          <label class="m-form-label">每月总预算（元）</label>
+          <input class="m-input" type="number" name="monthlyBudget" min="0" max="10000000" step="1" placeholder="例如 2000" value="${Number(s.monthlyBudget) > 0 ? esc(s.monthlyBudget) : ''}">
+        </div>
+        <div class="m-form-pair">${fields}</div>
+        <button class="m-primary-btn" type="submit">保存预算</button>
+      </form>`);
+  }
+
+  function goalSheet() {
+    const s = attendance.settings;
+    openSheet('储蓄目标设置', `<p class="m-sheet-sub">双端实时同步，默认按真实银行「净攒 = 收入 - 支出」计算</p>
+      <form data-form="goal">
+        <label class="m-check-row"><input type="checkbox" name="goalEnabled" ${s.goalEnabled ? 'checked' : ''}> 显示储蓄目标进度条</label>
+        <div class="m-form-group"><label class="m-form-label">统计口径</label>
+          <select class="m-select" name="goalMode">
+            <option value="net" ${(s.goalMode || 'net') === 'net' ? 'selected' : ''}>按银行净攒（本期/本月 收入 − 支出）</option>
+            <option value="balance" ${s.goalMode === 'balance' ? 'selected' : ''}>按银行卡余额（最近含余额通知）</option>
+            <option value="earned" ${s.goalMode === 'earned' ? 'selected' : ''}>按考勤应发工资</option>
+          </select>
+        </div>
+        <div class="m-form-group"><label class="m-form-label">目标名称</label>
+          <input class="m-input" name="goalTitle" maxlength="30" required placeholder="例如：买新手机 / 旅行基金" value="${esc(s.goalTitle || '攒钱小目标')}">
+        </div>
+        <div class="m-form-group"><label class="m-form-label">目标金额（元）</label>
+          <input class="m-input" type="number" name="goalTarget" min="1" step="1" required value="${esc(s.goalTarget || 5000)}">
+        </div>
+        <button class="m-primary-btn" type="submit">保存目标</button>
+      </form>`);
+  }
+
   function settingsSheet() {
     const s = attendance.settings;
+    const payMode = s.payMode || 'daily';
+    const presets = sessionPresetsOf();
     const field = (key, title, type = 'number', attrs = 'min="0" step="0.01"') =>
-      `<div class="m-form-group"><label class="m-form-label">${title}</label><input class="m-input" name="${key}" required type="${type}" ${attrs} value="${esc(s[key])}"></div>`;
-    openSheet('薪资与考勤规则', `<form data-form="settings">
-      <div class="m-form-pair">${field('fullDayWage', '每日实习工资 (元)')}${field('halfDayWage', '半天工资 (元)')}</div>
-      <label class="m-check-row"><input type="checkbox" name="autoHalfWage" ${s.autoHalfWage ? 'checked' : ''}> 半天工资自动按一半折算</label>
+      `<div class="m-form-group"><label class="m-form-label">${title}</label><input class="m-input" name="${key}" type="${type}" ${attrs} value="${esc(s[key] ?? '')}"></div>`;
+    const presetRows = [0, 1, 2, 3].map(i => {
+      const p = presets[i] || { label: '', amount: '' };
+      return `<div class="m-preset-row">
+        <input class="m-input" name="plabel_${i}" maxlength="12" placeholder="${i < 2 ? '按钮名称（如：单节课）' : '留空不启用'}" value="${esc(p.label)}">
+        <input class="m-input" name="pamt_${i}" type="number" min="0" max="1000000" step="0.01" placeholder="金额(元)" value="${p.amount ? esc(p.amount) : ''}">
+      </div>`;
+    }).join('');
+    openSheet('计薪方式与薪资设置', `<form data-form="settings">
+      <div class="m-form-group">
+        <label class="m-form-label">计薪方式（双端同步）</label>
+        <div class="m-seg3" role="radiogroup">
+          ${[['daily', '日薪打卡'], ['per_session', '按次计薪'], ['monthly', '固定月薪']].map(([v, t]) =>
+            `<label class="m-seg3-opt"><input type="radio" name="payMode" value="${v}" ${payMode === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
+        </div>
+      </div>
+      <div id="mModeDaily" ${payMode === 'daily' ? '' : 'hidden'}>
+        <div class="m-form-pair">${field('fullDayWage', '每日工资 (元)')}${field('halfDayWage', '半天工资 (元)')}</div>
+        <label class="m-check-row"><input type="checkbox" name="autoHalfWage" ${s.autoHalfWage ? 'checked' : ''}> 半天工资自动按一半折算</label>
+      </div>
+      <div id="mModeSession" ${payMode === 'per_session' ? '' : 'hidden'}>
+        <p class="m-sheet-sub" style="margin:4px 0 8px">设置 1–4 个快捷按钮，完全替换上午/下午打卡，可无限重复点击（如：单节课 40 / 连堂课 80 / 晚课 100）</p>
+        ${presetRows}
+      </div>
+      <div id="mModeMonthly" ${payMode === 'monthly' ? '' : 'hidden'}>
+        ${field('monthlyWage', '每月固定工资 (元)', 'number', 'min="0" max="10000000" step="1"')}
+        <p class="m-sheet-sub" style="margin:-4px 0 8px">月薪无需天天打卡。如涉及请假扣薪折算，可在「收入簿」精细登记。</p>
+      </div>
       <div class="m-form-pair">${field('workStartTime', '上班时间', 'time', '')}${field('workEndTime', '下班时间', 'time', '')}</div>
       <div class="m-form-group"><label class="m-form-label">计时时区</label><select class="m-select" name="timezoneMode">${document.getElementById('setTimezone').innerHTML}</select></div>
       <div class="m-form-pair">${field('cycleStartDay', '计薪起始日 (1–28)', 'number', 'min="1" max="28"')}${field('payday', '发薪日 (1–28)', 'number', 'min="1" max="28"')}</div>
       <button class="m-primary-btn" type="submit">保存设置</button>
     </form>`);
-    const fields = sheet.querySelector('form').elements;
+    const form = sheet.querySelector('form');
+    const fields = form.elements;
     fields.timezoneMode.value = s.timezoneMode;
+    const syncMode = () => {
+      const m = fields.payMode.value;
+      sheet.querySelector('#mModeDaily').hidden = m !== 'daily';
+      sheet.querySelector('#mModeSession').hidden = m !== 'per_session';
+      sheet.querySelector('#mModeMonthly').hidden = m !== 'monthly';
+    };
+    form.querySelectorAll('input[name="payMode"]').forEach(r => r.addEventListener('change', syncMode));
     const syncHalf = () => {
       fields.halfDayWage.readOnly = fields.autoHalfWage.checked;
       if (fields.autoHalfWage.checked && Number.isFinite(fields.fullDayWage.valueAsNumber)) {
@@ -1344,7 +1733,72 @@
     syncHalf();
   }
 
-  const picks = ['food:breakfast', 'food:lunch', 'food:dinner', 'transport:bus', 'transport:metro', 'food:delivery', 'ai:api', 'ai:sub', 'shopping:market'];
+  function renderAgentMessages() {
+    const box = sheet.querySelector('#mAgentMsgs');
+    if (!box) return;
+    if (!agentHistory.length) {
+      box.innerHTML = `<div class="m-agent-empty">
+        <p>我是你的薪动小助手，可以直接问我你的考勤、工资、预算和账本：</p>
+        <div class="m-chip-grid">
+          ${['本月花了多少钱？', '预算还剩多少？', '本月预计能拿多少工资？', '还有几笔待分类流水？'].map(q =>
+            `<button type="button" class="m-chip-btn" data-act="agentquick" data-val="${esc(q)}">${esc(q)}</button>`).join('')}
+        </div>
+      </div>`;
+      return;
+    }
+    box.innerHTML = agentHistory.map(m =>
+      `<div class="m-agent-msg ${m.role}"><div>${esc(m.content)}</div></div>`
+    ).join('') + (agentBusy ? '<div class="m-agent-msg assistant"><div>正在思考…</div></div>' : '');
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function agentSheet() {
+    if (agentEnabled === null) {
+      try {
+        const res = await (window.salaryWorkspace?.request || fetch)('/api/agent/status');
+        agentEnabled = res.ok ? (await res.json()).enabled : false;
+      } catch { agentEnabled = false; }
+    }
+    openSheet('AI 小助手', `
+      ${agentEnabled === false ? '<p class="m-sheet-sub">AI 助手暂未配置服务 Key，请稍后再试。</p>' : ''}
+      <div id="mAgentMsgs" class="m-agent-msgs"></div>
+      <form data-form="agent" class="m-agent-form">
+        <input class="m-input" name="message" maxlength="500" placeholder="问我：本月餐饮花了多少 / 预计工资…" autocomplete="off" ${agentEnabled === false ? 'disabled' : ''}>
+        <button class="m-pill-cta" type="submit" ${agentEnabled === false || agentBusy ? 'disabled' : ''}>发送</button>
+      </form>
+    `);
+    renderAgentMessages();
+  }
+
+  async function sendAgent(message) {
+    const text = String(message || '').trim();
+    if (!text || agentBusy) return;
+    agentHistory.push({ role: 'user', content: text });
+    agentBusy = true;
+    renderAgentMessages();
+    try {
+      const res = await (window.salaryWorkspace?.request || fetch)('/api/agent/chat', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text, history: agentHistory.slice(0, -1) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw Error(data.error || '暂时无法回复');
+      agentHistory.push({ role: 'assistant', content: data.reply });
+    } catch (e) {
+      agentHistory.push({ role: 'assistant', content: e.message || '网络波动，请稍后重试。' });
+    } finally {
+      agentBusy = false;
+      renderAgentMessages();
+    }
+  }
+
+  const picks = [
+    'food:breakfast', 'food:lunch', 'food:dinner', 'food:delivery', 'food:drinks',
+    'shopping:necessities', 'shopping:laundry', 'shopping:market', 'shopping:online',
+    'shopping:haircut', 'transport:bus', 'transport:metro', 'transport:ride',
+    'living:phone', 'ai:api', 'ai:sub'
+  ];
   const quickGrid = action => picks.map(code => btn(action, esc(money.display(code).split(' / ')[1]), 'm-chip-btn', code)).join('');
   const lookup = id => bank.snapshot.entries.find(item => item.id === id);
 
@@ -1417,6 +1871,73 @@
     }
   }
 
+  let obMode = 'daily';
+  function obSkipped() {
+    try { return sessionStorage.getItem('salary_ob_skipped') === '1'; } catch { return false; }
+  }
+  function markObSkipped() {
+    try { sessionStorage.setItem('salary_ob_skipped', '1'); } catch {}
+  }
+  function onboardingSheet(step = 1) {
+    const s = attendance.settings;
+    if (step === 1) {
+      return openSheet('欢迎使用 · 第 1 / 3 步', `
+        <div class="m-card" style="padding:14px;margin-bottom:12px;">
+          <strong style="display:block;font-size:15px;margin-bottom:4px;">你需要用它「打卡算工资」吗？</strong>
+          <small style="color:var(--muted);line-height:1.5;">不用担心，以后随时可以在「我的」里切换计薪方式。</small>
+        </div>
+        <button class="m-primary-btn" type="button" data-act="obstep" data-val="2">需要，帮我算工资</button>
+        <button class="m-ghost-btn" type="button" data-act="obonlyledger" style="width:100%;margin-top:8px;">不用，我只看自动记账</button>
+      `);
+    }
+    if (step === 2) {
+      obMode = ['daily', 'per_session', 'monthly'].includes(s.payMode) ? s.payMode : 'daily';
+      return openSheet('选择计薪方式 · 第 2 / 3 步', `
+        <form data-form="onboarding">
+          <div class="m-form-group">
+            <label class="m-form-label">计薪方式</label>
+            <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+              <button type="button" class="m-sub-pill ${obMode === 'daily' ? 'active' : ''}" data-act="obmode" data-val="daily">按天算薪</button>
+              <button type="button" class="m-sub-pill ${obMode === 'per_session' ? 'active' : ''}" data-act="obmode" data-val="per_session">按次/课时</button>
+              <button type="button" class="m-sub-pill ${obMode === 'monthly' ? 'active' : ''}" data-act="obmode" data-val="monthly">固定月薪</button>
+            </div>
+          </div>
+          <div class="m-form-group" id="obFieldDaily" ${obMode === 'daily' ? '' : 'hidden'}>
+            <label class="m-form-label">每天工资（元/天，半天自动折半）</label>
+            <input class="m-input" type="number" name="obFullDayWage" min="0" step="0.01" value="${esc(s.fullDayWage || 200)}">
+          </div>
+          <div class="m-form-group" id="obFieldSession" ${obMode === 'per_session' ? '' : 'hidden'}>
+            <label class="m-form-label">单次 / 单节课金额（元）</label>
+            <input class="m-input" type="number" name="obSessionAmount" min="1" step="0.01" value="${esc((s.sessionPresets?.[0]?.amount) || 40)}">
+            <small style="color:var(--muted);display:block;margin-top:4px;">保存后会先帮你配好「单次 / 双次」快捷按钮，后续可到「我的」增改最多 4 档。</small>
+          </div>
+          <div class="m-form-group" id="obFieldMonthly" ${obMode === 'monthly' ? '' : 'hidden'}>
+            <label class="m-form-label">固定月薪（元/月）</label>
+            <input class="m-input" type="number" name="obMonthlyWage" min="0" step="0.01" value="${esc(s.monthlyWage || 0)}">
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="m-ghost-btn" data-act="obstep" data-val="1">上一步</button>
+            <button class="m-primary-btn" type="submit" style="flex:1;">下一步</button>
+          </div>
+        </form>
+      `);
+    }
+    const addr = bank.snapshot.inboundEnabled && bank.snapshot.inboundAddress ? bank.snapshot.inboundAddress : '';
+    return openSheet('自动收信邮箱 · 第 3 / 3 步', `
+      <div class="m-card" style="padding:14px;margin-bottom:12px;">
+        <strong style="display:block;font-size:15px;margin-bottom:6px;">免授权码开启招行自动记账</strong>
+        <p style="margin:0 0 8px;font-size:13px;color:var(--muted);line-height:1.5;">不用改招行预留邮箱，只需在 QQ / 163 / Gmail 设置「把 95555@message.cmbchina.com 自动转发到下方地址」。</p>
+        ${addr ? `<div style="padding:10px;border-radius:10px;background:rgba(8,107,86,.08);font-family:monospace;font-size:12.5px;word-break:break-all;margin-bottom:8px;">${esc(addr)}</div>
+          <button type="button" class="m-primary-btn" data-act="copyinbound" data-val="${esc(addr)}">一键复制专属邮箱</button>` : `<button type="button" class="m-primary-btn" data-act="mailSetup">前往绑定邮箱</button>`}
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <a class="m-ghost-btn" style="text-align:center;text-decoration:none;" href="https://mail.qq.com/" target="_blank" rel="noopener noreferrer">打开 QQ 邮箱</a>
+        <a class="m-ghost-btn" style="text-align:center;text-decoration:none;" href="/guide" target="_blank" rel="noopener">看图文教程</a>
+      </div>
+      <button type="button" class="m-ghost-btn" style="width:100%;" data-act="obfinish">完成，开始使用</button>
+    `);
+  }
+
   /* ==================== API & Event Handlers ==================== */
   async function mailSave(action, body) {
     const result = await bank.request(action, { ...body, revision });
@@ -1486,9 +2007,76 @@
           await saveDay(form.dataset.key, null, { extraAmount: abs ? sheetSign * abs : 0, note: values.note });
           break;
         }
-        case 'settings':
-          for (const k of ['fullDayWage', 'halfDayWage', 'cycleStartDay', 'payday']) values[k] = Number(values[k]);
-          await write('settings', { ...values, autoHalfWage: !!values.autoHalfWage, onboardingCompleted: true });
+        case 'agent': {
+          const inp = form.elements.message;
+          const msg = values.message;
+          if (inp) inp.value = '';
+          return sendAgent(msg);
+        }
+        case 'settings': {
+          const payMode = values.payMode || 'daily';
+          const sessionPresets = [];
+          for (let i = 0; i < 4; i++) {
+            const label = String(values['plabel_' + i] || '').trim();
+            const amount = Number(values['pamt_' + i]);
+            if (label && Number.isFinite(amount) && amount > 0) {
+              sessionPresets.push({ id: 'p' + (sessionPresets.length + 1), label: label.slice(0, 12), amount: Math.round(amount * 100) / 100 });
+            }
+          }
+          await write('settings', {
+            payMode,
+            fullDayWage: Number(values.fullDayWage) || 0,
+            halfDayWage: Number(values.halfDayWage) || 0,
+            monthlyWage: Math.max(0, Number(values.monthlyWage) || 0),
+            ...(sessionPresets.length ? { sessionPresets } : {}),
+            workStartTime: values.workStartTime,
+            workEndTime: values.workEndTime,
+            timezoneMode: values.timezoneMode,
+            cycleStartDay: Number(values.cycleStartDay),
+            payday: Number(values.payday),
+            autoHalfWage: !!values.autoHalfWage,
+            onboardingCompleted: true
+          });
+          break;
+        }
+        case 'onboarding': {
+          const patch = { payMode: obMode, onboardingCompleted: true };
+          if (obMode === 'daily') {
+            const full = Math.max(0, Number(values.obFullDayWage) || 200);
+            patch.fullDayWage = full;
+            patch.halfDayWage = Math.round((full / 2) * 100) / 100;
+            patch.autoHalfWage = true;
+          } else if (obMode === 'per_session') {
+            const amt = Math.max(1, Number(values.obSessionAmount) || 40);
+            patch.sessionPresets = [
+              { id: 'p1', label: '记一次', amount: amt },
+              { id: 'p2', label: '记两次', amount: Math.round(amt * 200) / 100 }
+            ];
+          } else if (obMode === 'monthly') {
+            patch.monthlyWage = Math.max(0, Number(values.obMonthlyWage) || 0);
+          }
+          await write('settings', patch);
+          return onboardingSheet(3);
+        }
+        case 'budget': {
+          const categoryBudgets = {};
+          for (const key of BUDGET_CATS) {
+            const val = Number(values['cat_' + key]);
+            if (Number.isFinite(val) && val > 0) categoryBudgets[key] = Math.round(val * 100) / 100;
+          }
+          await write('settings', {
+            monthlyBudget: Math.max(0, Number(values.monthlyBudget) || 0),
+            categoryBudgets
+          });
+          break;
+        }
+        case 'goal':
+          await write('settings', {
+            goalEnabled: !!values.goalEnabled,
+            goalMode: values.goalMode || 'net',
+            goalTitle: String(values.goalTitle || '').trim() || '攒钱小目标',
+            goalTarget: Math.max(1, Number(values.goalTarget) || 5000)
+          });
           break;
         case 'limit':
           return mailSave('limit', { largeLimit: Math.round(Number(values.limit) * 100) });
@@ -1547,7 +2135,7 @@
       sheet.querySelectorAll('[data-act="sign"]').forEach(b => b.classList.toggle('on', Number(b.dataset.val) === sheetSign));
       return;
     }
-    if (attendance.privacy && ['quick', 'edit', 'triage', 'inlineassign', 'settings', 'limit', 'csv', 'json'].includes(act)) {
+    if (attendance.privacy && ['agentsheet', 'agentquick', 'quick', 'edit', 'triage', 'inlineassign', 'settings', 'budgetsheet', 'goalsheet', 'limit', 'csv', 'json'].includes(act)) {
       return notify('请先关闭隐私隐藏');
     }
     guard(async () => {
@@ -1659,7 +2247,70 @@
           tab = 0;
           scrollTo(0, 0);
           break;
-        case 'settings': return settingsSheet();
+        case 'settings': if(attendance.settings.bookSince && window.salaryWorkspace) return location.assign('/payroll'); return settingsSheet();
+        case 'agentsheet': return agentSheet();
+        case 'agentquick': return sendAgent(val);
+        case 'addsession': {
+          const [key, idxStr] = val.split('|');
+          const p = sessionPresetsOf()[Number(idxStr)];
+          if (!p) return;
+          const time = money.localTime(Date.now()).slice(11, 16);
+          await write('day', { date: key || today(), addSession: { label: p.label, amount: p.amount, time } });
+          if (sheet.open && focusDay) dateSheet(focusDay);
+          notify(`已记 1 次：${p.label} +¥${p.amount}`);
+          return;
+        }
+        case 'remsession': {
+          const [key, id] = val.split('|');
+          await write('day', { date: key || today(), removeSessionId: id });
+          if (sheet.open && focusDay) dateSheet(focusDay);
+          notify('已删除该条记录');
+          return;
+        }
+        case 'clearsessions': {
+          await write('day', { date: val || today(), clearSessions: true });
+          if (sheet.open && focusDay) dateSheet(focusDay);
+          notify('已清空当天记录');
+          return;
+        }
+        case 'onboarding': return onboardingSheet(1);
+        case 'obstep': return onboardingSheet(Number(val));
+        case 'obonlyledger':
+          await write('settings', { onboardingCompleted: true });
+          tab = 0;
+          render();
+          return onboardingSheet(3);
+        case 'obmode': {
+          obMode = val;
+          sheet.querySelectorAll('[data-act="obmode"]').forEach(b => b.classList.toggle('active', b.dataset.val === obMode));
+          const fd = sheet.querySelector('#obFieldDaily'); if (fd) fd.hidden = obMode !== 'daily';
+          const fs = sheet.querySelector('#obFieldSession'); if (fs) fs.hidden = obMode !== 'per_session';
+          const fm = sheet.querySelector('#obFieldMonthly'); if (fm) fm.hidden = obMode !== 'monthly';
+          return;
+        }
+        case 'copyinbound':
+          try { await navigator.clipboard.writeText(val); notify('已复制专属收信邮箱'); }
+          catch { notify('请长按复制：' + val); }
+          return;
+        case 'obfinish':
+          markObSkipped();
+          sheet.close();
+          notify('设置完成，欢迎使用薪动账本！');
+          return;
+        case 'budgetsheet': return budgetSheet();
+        case 'goalsheet': return goalSheet();
+        case 'proactivetoggle': {
+          const next = attendance.settings.proactivePetEnabled === false;
+          await write('settings', { proactivePetEnabled: next });
+          notify(next ? '已开启桌宠主动提醒' : '已关闭桌宠主动提醒');
+          return;
+        }
+        case 'alertgo': {
+          if (val === 'budget') { tab = 0; render(); return budgetSheet(); }
+          if (val === 'payroll') return location.assign(attendance.privacy ? '/payroll?private=1' : '/payroll');
+          if (val === 'ledger') { tab = 0; scrollTo(0, 0); break; }
+          return;
+        }
         case 'limit':
           revision = bank.snapshot.revision;
           return openSheet('单笔大额消费提醒', `<form data-form="limit">
@@ -1679,6 +2330,7 @@
         case 'json': return attendance.exportAllBackupJSON();
         case 'desktop': return switchView('desktop');
         case 'account': return location.assign('/account');
+        case 'home': if(!attendance.privacy)location.assign('/home');else notify('请先退出隐私模式'); return;
         case 'payroll': return location.assign(attendance.privacy ? '/payroll?private=1' : '/payroll');
         case 'logout': await api('auth/logout', {}); return location.replace('/login');
       }
@@ -1707,6 +2359,10 @@
     attendance.ready.then(async () => {
       render();
       await refresh(true);
+      if (active && !attendance.settings.onboardingCompleted && !bank.snapshot.guest &&
+          Object.keys(attendance.records || {}).length === 0 && !sheet.open && !obSkipped()) {
+        onboardingSheet(1);
+      }
     }).catch(error => notify(error.message));
   }
 

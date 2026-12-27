@@ -8,6 +8,13 @@ const { createWorkspace } = require('./server');
 const { createAccounts } = require('./multi/accounts');
 const { createMemory } = require('./multi/memory');
 const { createPayroll, InputError } = require('./multi/payroll');
+const {createFinance}=require('./multi/finance');
+const Money=require('./public/money');
+const { createAgent } = require('./multi/agent');
+const {
+  headers: mailHeaders, isNotice, isForwardedNotice, stripQuotes,
+  forwardedNoticeKey, messageText, rawHtmlParts, extractForwardConfirm, parseNotice
+} = require('./mail/notice');
 
 const PUBLIC = path.join(__dirname, 'public');
 const responseTypes = {
@@ -24,13 +31,13 @@ function json(res, status, data) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(data));
 }
-function asset(res, name) {
+function asset(res, name, cacheControl = '') {
   const target = path.resolve(PUBLIC, '.' + name);
   const type = responseTypes[path.extname(target)];
   if (!target.startsWith(PUBLIC + path.sep) || !type || !fs.statSync(target, { throwIfNoEntry: false })?.isFile()) {
     return json(res, 404, { error: '资源不存在' });
   }
-  res.writeHead(200, { 'Content-Type': type });
+  res.writeHead(200, { 'Content-Type': type, ...(cacheControl ? { 'Cache-Control': cacheControl } : {}) });
   fs.createReadStream(target).on('error', () => res.destroy()).pipe(res);
 }
 function masterKey(file, isNew) {
@@ -43,17 +50,52 @@ function masterKey(file, isNew) {
   }
   return fs.readFileSync(file);
 }
-async function memoryBody(req) {
+async function memoryBody(req, limit=4096) {
   let raw = '';
   req.setEncoding('utf8');
   for await (const part of req) {
-    if (raw.length + part.length > 4096) return null;
+    if (raw.length + part.length > limit) return null;
     raw += part;
   }
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false }) {
+async function rawBody(req, limit = 384 * 1024) {
+  const parts = [];
+  let size = 0;
+  for await (const part of req) {
+    size += part.length;
+    if (size > limit) return null;
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
+}
+function extractEmail(value) {
+  const s = String(value || '').trim();
+  const m = /^(?:[^<>]*<([^<>]+)>|([^<>\s]+))$/.exec(s);
+  return m ? (m[1] || m[2]).trim().toLowerCase() : '';
+}
+function verifyInboundSignature(secret, ts, bodyBuf, sigHex, maxSkewMs = 300_000) {
+  if (!/^\d{10,16}$/.test(ts || '') || !/^[0-9a-f]{64}$/i.test(sigHex || '')) return false;
+  const parsedTs = Number(ts);
+  if (!Number.isFinite(parsedTs) || Math.abs(Date.now() - parsedTs) > maxSkewMs) return false;
+  const expected = crypto.createHmac('sha256', secret)
+    .update(ts + '.')
+    .update(bodyBuf)
+    .digest();
+  const got = Buffer.from(sigHex, 'hex');
+  return expected.length === got.length && crypto.timingSafeEqual(expected, got);
+}
+
+function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false, agent: agentOpts, inboundMail: inboundOpts }) {
+  const agent = agentOpts?.chat ? agentOpts : createAgent(agentOpts);
+  const inboundDomain = String(inboundOpts?.domain ?? process.env.INBOUND_MAIL_DOMAIN ?? '').trim().toLowerCase();
+  const inboundSecret = String(inboundOpts?.secret ?? process.env.INBOUND_MAIL_SECRET ?? '');
+  const inboundMaxSkewMs = Number(inboundOpts?.maxSkewMs ?? 300_000);
+  const inboundEnabled = Boolean(
+    /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(inboundDomain) &&
+    inboundSecret.length >= 16
+  );
   dir = path.resolve(dir);
   const root = path.join(dir, 'workspaces');
   const hasOrigin = !!origin;
@@ -108,7 +150,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       const home = workspacePath(id);
       const perUser = crypto.hkdfSync('sha256', key, id, 'salary-trial/mail/v1', 32);
       const service = createWorkspace({ dir: home, hosted: true, guest, key: Buffer.from(perUser) });
-      active.set(id, { ...service, memory: createMemory(home), payroll: createPayroll(home) });
+      active.set(id, { ...service, memory: createMemory(home), finance:createFinance(home), payroll: createPayroll(home) });
     }
     return active.get(id);
   }
@@ -117,24 +159,110 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     if (fs.existsSync(path.join(workspacePath(id), 'mail', 'connection.bin'))) workspace({ id, guest: false });
   }
   for (const id of accounts.listIds()) resume(id);
+  function inboundAddressFor(user) {
+    if (!inboundEnabled || !user || user.guest) return '';
+    const alias = accounts.mailAlias(user.id);
+    return alias ? alias + '@' + inboundDomain : '';
+  }
+  async function handleInboundMail(req, res) {
+    if (!inboundEnabled) return json(res, 503, { error: '专属收信服务未启用' });
+    if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+      return json(res, 415, { error: '需要 JSON 请求' });
+    }
+    const buf = await rawBody(req, 384 * 1024);
+    if (!buf) return json(res, 413, { error: '邮件过大' });
+    const ts = String(req.headers['x-inbound-timestamp'] || '');
+    const sig = String(req.headers['x-inbound-signature'] || '');
+    if (!verifyInboundSignature(inboundSecret, ts, buf, sig, inboundMaxSkewMs)) {
+      return json(res, 401, { error: '签名无效' });
+    }
+    let payload;
+    try { payload = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { error: '格式无效' }); }
+    if (!payload || typeof payload !== 'object') return json(res, 400, { error: '格式无效' });
+    const to = extractEmail(payload.to);
+    const suffix = '@' + inboundDomain;
+    if (!to.endsWith(suffix)) return json(res, 200, { ok: true, status: 'ignored', reason: 'unknown_domain' });
+    const alias = to.slice(0, -suffix.length);
+    const owner = accounts.ownerByMailAlias(alias);
+    if (!owner) return json(res, 200, { ok: true, status: 'ignored', reason: 'unknown_alias' });
+    let rawBuf;
+    if (typeof payload.rawBase64 === 'string' && payload.rawBase64.length > 0) {
+      rawBuf = Buffer.from(payload.rawBase64, 'base64');
+    } else if (typeof payload.raw === 'string' && payload.raw.length > 0) {
+      rawBuf = Buffer.from(payload.raw, 'latin1');
+    } else {
+      return json(res, 400, { error: '缺少邮件内容' });
+    }
+    if (rawBuf.length > 256 * 1024) return json(res, 413, { error: '邮件过大' });
+    const fields = mailHeaders(rawBuf);
+    const rawStr = rawBuf.toString('latin1');
+    const received = Date.parse(fields.date) || Date.now();
+    const text = messageText(rawStr);
+    if (isNotice(fields)) {
+      const key = hash(fields['message-id'] || rawBuf);
+      const parsed = parseNotice(text, received);
+      const result = workspace(owner).ingestNotice({ key, parsed, bookName: alias });
+      if (result.status === 'busy') return json(res, 503, { error: '工作区同步中，请稍后重试' });
+      if (result.status === 'closed' || result.status === 'invalid') return json(res, 500, { error: '无法入账' });
+      return json(res, 200, { ok: true, status: result.status, source: 'direct', kind: parsed.kind });
+    }
+    const cleanText = stripQuotes(text);
+    if (isForwardedNotice(fields, cleanText)) {
+      const parsed = parseNotice(cleanText, received);
+      if (parsed.kind !== 'pending') {
+        const key = hash(forwardedNoticeKey(cleanText, parsed, rawBuf));
+        const result = workspace(owner).ingestNotice({ key, parsed, bookName: alias });
+        if (result.status === 'busy') return json(res, 503, { error: '工作区同步中，请稍后重试' });
+        if (result.status === 'closed' || result.status === 'invalid') return json(res, 500, { error: '无法入账' });
+        return json(res, 200, { ok: true, status: result.status, source: 'forwarded', kind: parsed.kind });
+      }
+    }
+    const confirm = extractForwardConfirm(fields, text, rawHtmlParts(rawStr), received);
+    if (confirm) {
+      const result = workspace(owner).saveForwardConfirm({ confirm, bookName: alias });
+      if (result.status === 'busy') return json(res, 503, { error: '工作区同步中，请稍后重试' });
+      if (result.status === 'closed' || result.status === 'invalid') return json(res, 500, { error: '无法保存确认信息' });
+      return json(res, 200, { ok: true, status: 'confirm_saved', provider: confirm.provider });
+    }
+    return json(res, 200, { ok: true, status: 'ignored', reason: 'not_cmb_notice' });
+  }
   const page = fs.readFileSync(path.join(PUBLIC, 'index.html'), 'utf8');
+  const homePage=fs.readFileSync(path.join(PUBLIC,'home.html'),'utf8');
   const payrollPage = fs.readFileSync(path.join(PUBLIC, 'payroll.html'), 'utf8');
   async function route(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    if (req.method === 'POST' && req.url === '/api/mail/inbound') {
+      return handleInboundMail(req, res);
+    }
     const host = req.headers.host;
     const here = hasOrigin ? origin : 'http://' + host;
     const local = ['127.0.0.1:', 'localhost:'].some(prefix => host === prefix + req.socket.localPort);
+    const hostOk = hasOrigin ? host === expectedHost : local;
     if (req.method === 'GET' && req.url === '/api/health' && (local || (hasOrigin && host === expectedHost))) {
       return json(res, 200, { status: 'ok', app: 'salary-tracker', multiuser: true });
     }
-    if ((hasOrigin ? host !== expectedHost : !local) ||
-        (req.headers.origin && req.headers.origin !== here) ||
-        (req.method !== 'GET' && req.headers.origin !== here) ||
-        (req.headers['sec-fetch-site'] === 'cross-site' && req.url.startsWith('/api/'))) {
+    const reqOrigin = req.headers.origin;
+    const sfs = req.headers['sec-fetch-site'];
+    const isJson = /^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '');
+    const hasWorkspaceHeader = Boolean(req.headers['x-workspace']);
+    const missingOriginSafe = reqOrigin === undefined && hostOk && sfs !== 'cross-site' &&
+      (hasWorkspaceHeader || isJson);
+    // Some iOS Safari builds send Origin: null on same-origin HTTP fetch POSTs.
+    // Allow it ONLY for authenticated workspace requests carrying X-Workspace CSRF
+    // (enforced against the live session right below); foreign origins remain blocked.
+    const safariNullOriginSafe = reqOrigin === 'null' && hostOk && sfs !== 'cross-site' &&
+      req.method !== 'GET' && hasWorkspaceHeader && !req.url.startsWith('/api/account/');
+    if (!hostOk ||
+        (reqOrigin !== undefined && reqOrigin !== here && !safariNullOriginSafe) ||
+        (req.method !== 'GET' && reqOrigin !== here && !missingOriginSafe && !safariNullOriginSafe) ||
+        (sfs === 'cross-site' && req.url.startsWith('/api/'))) {
+      console.warn('origin_block', req.method, req.url.split('?')[0],
+        'hostOk=' + hostOk, 'origin=' + (reqOrigin === undefined ? 'none' : reqOrigin === here ? 'match' : 'mismatch:' + reqOrigin.slice(0, 40)),
+        'sfs=' + (sfs || 'none'));
       return json(res, 403, { error: '请从当前站点访问。' });
     }
     if (!req.url.startsWith('/') || req.url.startsWith('//') || req.url.includes('\\')) {
@@ -148,6 +276,9 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     if (req.method === 'GET' && ['/account', '/account/', '/login'].includes(name)) {
       return asset(res, '/account/account.html');
     }
+    if (req.method === 'GET' && ['/guide', '/guide/'].includes(name)) {
+      return asset(res, '/guide.html');
+    }
     if (req.method === 'GET' && /^\/(?:account\/[a-z0-9_-]+\.(?:css|js)|favicon\.svg|manifest\.json)$/.test(name)) {
       return asset(res, name);
     }
@@ -158,20 +289,21 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
         return res.end();
       }
       if (req.method !== 'GET') return json(res, 405, { error: '请求方法错误' });
-      if (name === '/' || name === '/index.html' || name === '/payroll') {
+      if (name === '/' || name === '/index.html' || name === '/home' || name === '/payroll') {
         // Pin the document to its initial session, including on cookie replacement in other tabs.
         const context = Buffer.from(JSON.stringify({ csrf: user.csrf, username: user.username,
           guest: user.guest, imageScope: hash(user.csrf) })).toString('base64');
         const tag = '<script src="/account/bridge.js" data-context="' + context + '"></script>';
         res.writeHead(200, { 'Content-Type': responseTypes['.html'] });
-        return res.end((name === '/payroll' ? payrollPage : page).replace('<head>', '<head>' + tag));
+        return res.end((name === '/home' ? homePage : name === '/payroll' ? payrollPage : page).replace('<head>', '<head>' + tag));
       }
       if (name === '/bank.html') {
         res.writeHead(303, { Location: '/?tab=0#ledger' });
         return res.end();
       }
       if (/\.html$/i.test(name)) return json(res, 404, { error: '页面不存在' });
-      return asset(res, name);
+      const cache = name.startsWith('/pets/') ? 'private, max-age=604800' : '';
+      return asset(res, name, cache);
     }
     if (name === '/api/account/me' && req.method === 'GET') return accounts.route(req, res, url);
     const image = name === '/api/mascot-image' && req.method === 'GET';
@@ -181,12 +313,53 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     }
     if (name.startsWith('/api/account/')) return accounts.route(req, res, url);
     if (!user) return json(res, 401, { error: '请先登录' });
+    if(name==='/api/finance' && ['GET','POST'].includes(req.method)){
+      const body=req.method==='POST'?await memoryBody(req,1600000):undefined;
+      if(accounts.current(req)?.csrf!==user.csrf)return json(res,401,{error:'请重新登录'});
+      const store=workspace(user);
+      const input=store.payrollInputs();
+      const today=Money.localTime(Date.now()).slice(0,10);
+      try{
+        const data=store.finance.run(body,input.entries,store.payroll.read().receipts);
+        const payroll=store.payroll.run(today.slice(0,7),undefined,{...input,entries:data.entries.filter(x=>!x.manual)});
+        const day=input.records[today]||{};
+        const punch={am:!!day.am,pm:!!day.pm,version:day.updatedAt||'',sessions:day.sessions||[]};
+        const {payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin}=input.settings;
+        return json(res,200,{...data,today,punch,payroll,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin});
+      }catch(e){if(e instanceof InputError)return json(res,400,{error:e.message});throw e}
+    }
+    if (name === '/api/agent/status' && req.method === 'GET') {
+      return json(res, 200, { enabled: agent.enabled(), model: agent.enabled() ? agent.model : '' });
+    }
+    if (name === '/api/agent/chat' && req.method === 'POST') {
+      if (user.guest) return json(res, 403, { error: '体验账号暂未开放 AI 助手，请使用正式账号登录' });
+      const body = await memoryBody(req,24000);
+      if (accounts.current(req)?.csrf !== user.csrf) return json(res, 401, { error: '请重新登录' });
+      if (!body || typeof body !== 'object') return json(res, 400, { error: '请求格式无效' });
+      const store = workspace(user);
+      const snap = store.snapshot();
+      const data=store.finance.run(undefined,snap.ledger.entries,store.payroll.read().receipts);
+      const scope=data.scope;
+      if(!scope.summary)return json(res,403,{error:'请先在首页 → 我的 → AI 数据授权中允许发送收支摘要。'});
+      const payroll=store.payroll.run(Money.localTime(Date.now()).slice(0,7),undefined,{...store.payrollInputs(),entries:data.entries.filter(x=>!x.manual)});
+      const history=scope.history&&body.revision===data.revision&&Array.isArray(body.history)?body.history.slice(-6).filter(x=>['user','assistant'].includes(x?.role)&&typeof x.content==='string').map(x=>({role:x.role,content:x.content.slice(0,500)})):[];
+      const result = await agent.chat({
+        userId: user.id,
+        message: body.message,
+        history,
+        context: { settings: snap.settings, records: snap.records, ledger: {entries:data.ledger}, payroll, scope, memory: scope.memory?store.memory.context():{} }
+      });
+      return json(res, result.status, result.data);
+    }
     if (name === '/api/payroll' && ['GET', 'POST'].includes(req.method)) {
       const body = req.method === 'POST' ? await memoryBody(req) : undefined;
       if (accounts.current(req)?.csrf !== user.csrf) return json(res, 401, { error: '请重新登录' });
       const store = workspace(user);
       try {
-        return json(res, 200, store.payroll.run(url.searchParams.get('month'), body, store.payrollInputs()));
+        const input=store.payrollInputs();
+        const overlay=store.finance.read().meta;
+        input.entries=input.entries.map(x=>({...x,...overlay[x.id]}));
+        return json(res, 200, store.payroll.run(url.searchParams.get('month'), body, input));
       } catch (e) {
         if (e instanceof InputError) return json(res, 400, { error: e.message });
         throw e;
@@ -199,7 +372,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       if (name === '/api/workspace/export' && req.method === 'GET') {
         const snapshot = store.snapshot();
         res.setHeader('Content-Disposition', 'attachment; filename="salary-workspace.json"');
-        return json(res, 200, { version: 1, exportedAt: new Date().toISOString(), ...snapshot, payroll: store.payroll.read(), memory: store.memory.read() });
+        return json(res, 200, { version: 1, exportedAt: new Date().toISOString(), ...snapshot, finance:store.finance.read(), payroll: store.payroll.read(), memory: store.memory.read() });
       }
       if (name === '/api/workspace/context' && req.method === 'GET') {
         return json(res, 200, store.memory.context());
@@ -211,6 +384,12 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
         if (!result) return json(res, 400, { error: '请先开启记忆。每条限 1–500 字，最多 100 条，删除时请选择已有记录。' });
         return json(res, 200, result);
       }
+    }
+    if (name === '/api/mail/status' && req.method === 'GET') {
+      if (req.headers['x-salary-mail'] !== '1') return json(res, 403, { error: '请从薪动账本窗口打开银行账本。' });
+      const data = workspace(user).mailStatus(url.searchParams.get('rev'));
+      const inboundAddress = inboundAddressFor(user);
+      return json(res, 200, { ...data, inboundEnabled: Boolean(inboundAddress), inboundAddress });
     }
     if (!allowed.has(req.method + ' ' + name) && !name.startsWith('/api/mail/')) {
       return json(res, 404, { error: '未开放此功能' });
@@ -253,12 +432,12 @@ if (require.main === module) {
     server.close();
   });
   server.listen(port, bindHost, () => {
-    console.log('薪动打卡 · 好友试用  ' + (origin || 'http://127.0.0.1:' + server.address().port) + '/account');
+    console.log('薪动账本 · 好友试用  ' + (origin || 'http://127.0.0.1:' + server.address().port) + '/account');
     const bootstrap = path.join(dir, 'bootstrap.txt');
     if (fs.existsSync(bootstrap)) console.log('首次管理员邀请码保存在 ' + bootstrap);
     if (!origin && process.platform === 'win32' && process.argv.includes('--open')) {
       require('node:child_process').execFile('explorer.exe', [
-        'http://127.0.0.1:' + server.address().port + '/account'
+        'http://127.0.0.1:' + server.address().port + (process.argv.includes('--preview')?'/account#login':'/account')
       ], { windowsHide: true }, () => {});
     }
   });

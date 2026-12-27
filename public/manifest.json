@@ -1,6 +1,6 @@
 {
-  "name": "薪动打卡",
-  "short_name": "薪动打卡",
+  "name": "薪动账本",
+  "short_name": "薪动账本",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F4F6F5",

@@ -28,7 +28,7 @@
     hidden: 'M2 2 22 22M3 10 2 12Q9 23 16 18M8 6Q16 2 22 12L20 15M10 10A3 3 0 0 0 14 14'
   };
   const icon = key => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>`;
-  const brand = '<div class="brand"><b>¥</b>薪动打卡</div>';
+  const brand = '<div class="brand"><b>¥</b>薪动账本</div>';
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const when = date => date ? escape(new Date(date).toLocaleString('zh-CN', {hour12:false})) : '暂无';
   const byId = id => document.getElementById(id);
@@ -122,7 +122,7 @@
     const subtitle = reset ? '输入创建账号或上次改密后保存的恢复码。'
       : register ? bootstrap ? '在运行服务的电脑上打开 trial-data/bootstrap.txt，使用其中的一次性邀请码。' : '凭邀请码加入内测，创建你的独立工作区。'
       : '登录后继续查看你的考勤和收支。';
-    document.title = `${heading} · 薪动打卡`;
+    document.title = `${heading} · 薪动账本`;
     authFrame(`
       <h1>${heading}</h1><p>${subtitle}</p>
       ${reset ? '' : `<nav class="segments" aria-label="进入工作区">
@@ -151,7 +151,7 @@
 
   function recovery(code) {
     view = 'recovery';
-    document.title = '保存恢复码 · 薪动打卡';
+    document.title = '保存恢复码 · 薪动账本';
     authFrame(`<span class="tile">${icon('security')}</span><h1>保存你的恢复码</h1>
       <p>忘记密码时，需要用它找回账号。新恢复码只显示这一次，请保存在自己的密码管理器里。</p>
       ${codeBox(code)}
@@ -163,7 +163,7 @@
     return `<section class="hero">
       <div><small>${user.guest ? '体验空间' : '我的工作区'}</small><h1>你好，${escape(user.username)}</h1>
       <p>${user.guest ? '体验数据最多保留 2 小时。请勿填写真实个人信息。退出后可使用邀请码注册。' : '工资设置、考勤和收支记录都归这个账号单独管理。'}</p></div>
-      <div class="buttons"><a class="btn white" href="${attendance}">${icon('calendar')}考勤算薪</a>
+      <div class="buttons"><a class="btn white" href="/home">综合账本</a><a class="btn white" href="${attendance}">${icon('calendar')}考勤算薪</a>
       <a class="btn glass" href="/payroll">收入簿</a>
       <a class="btn glass" href="${ledger}">${icon('wallet')}收支记账</a></div>
     </section>
@@ -185,8 +185,37 @@
 
   function mail(state) {
     const linked = state.connected;
-    return `<section class="panel">
-      <div class="line"><h2>QQ 邮箱</h2><span class="pill ${linked && !state.error ? 'ok' : ''}">${state.error ? '请检查' : linked ? '已连接' : '未连接'}</span></div>
+    const inbound = state.inboundEnabled && state.inboundAddress ? state.inboundAddress : '';
+    const fc = state.forwardConfirm;
+    const confirmCard = fc ? `<section class="panel">
+      <div class="line"><h2>收到转发确认邮件！</h2><span class="pill ok">${escape(fc.provider || '待确认')}</span></div>
+      <p><strong>${escape(fc.subject || '邮箱自动转发确认')}</strong>（${when(fc.received)}）</p>
+      <p class="hint">点击下方链接即可完成邮箱自动转发验证；验证完成后点「已确认，清除」。此信息 24 小时后自动失效。</p>
+      ${fc.code ? `<p class="mt">验证码 / 确认码：</p>${codeBox(fc.code)}` : ''}
+      <div class="buttons">
+        ${(fc.urls || []).map((u, i) => /^https:\/\//i.test(u) ? `<a class="btn primary" href="${escape(u)}" target="_blank" rel="noopener noreferrer">${i === 0 ? '一键打开确认链接' : '备用确认链接 ' + (i + 1)}</a>` : '').join('')}
+        ${button('dismissConfirm', '已确认，清除', 'outline')}
+      </div>
+    </section>` : '';
+    const inboundCard = inbound ? `${confirmCard}<section class="panel">
+      <div class="line"><h2>专属收信邮箱（推荐 · 免授权码）</h2><span class="pill ok">${state.lastInboundAt ? '自动收信中' : '已就绪'}</span></div>
+      <p>不用去招行改预留邮箱、<strong>无需授权码</strong>！把原有邮箱的招行通知自动转发到下方专属地址即可。解析入账后立即丢弃原文。</p>
+      ${codeBox(inbound)}
+      <p class="hint">支持招行直发与 QQ/163/Gmail 等自动转发 · 仅保留来自 95555@message.cmbchina.com 的「一卡通账户变动通知」${state.lastInboundAt ? ' · 最近收信 ' + when(state.lastInboundAt) : ''}${state.inboundCount ? ' · 已自动入账 ' + state.inboundCount + ' 笔' : ''}</p>
+      <div class="buttons">
+        <a class="btn primary" href="https://mail.qq.com/" target="_blank" rel="noopener noreferrer">一键打开 QQ 邮箱</a>
+        <a class="btn outline" href="https://mail.163.com/" target="_blank" rel="noopener noreferrer">打开 163 邮箱</a>
+        <a class="btn outline" href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener noreferrer">打开 Gmail 设置</a>
+        ${button('copySender', icon('copy') + '复制招行发件地址', 'outline')}
+      </div>
+      <ol>
+        <li><h3>方式 A（推荐 · 不改招行）：设置邮箱自动转发</h3><p>点上方「一键打开 QQ 邮箱」（或其他邮箱）→「设置」→「收信规则」→ 添加规则：发件人包含 <strong>95555@message.cmbchina.com</strong> → 自动转发到上方专属地址。QQ 邮箱发出的转发确认邮件会自动显示在本页顶部，点一下即可完成验证！</p></li>
+        <li><h3>方式 B：招行 App 直接填专属地址</h3><p>若你在招行 App 可修改一卡通通知邮箱，搜索「账务变动通知」→ 一卡通 → 开启 Email 通知并粘贴上方专属地址（建议起点设为 0 元）。</p></li>
+        <li><h3>自动入账看账</h3><p>消费或入账后几秒内自动出现在账本中，可在「收支记账」页修改分类和备注。</p></li>
+      </ol>
+      <div class="buttons"><a class="btn outline" href="${ledger}">查看账本</a><a class="btn outline" href="/guide" target="_blank" rel="noopener">查看图文教程（可发给好友）</a></div>
+    </section>` : '';
+    const imapBody = `<div class="line"><h2>QQ 邮箱（IMAP）</h2><span class="pill ${linked && !state.error ? 'ok' : ''}">${state.error ? '请检查' : linked ? '已连接' : '未连接'}</span></div>
       ${state.error ? `<p class="warning" role="alert">${escape(state.error)}</p>` : ''}
       ${linked ? `<h3 class="mt">${escape(state.account)}</h3>
         <p>${state.remembered ? '已加密保存授权码，退出或重启后仍可继续同步。' : '临时连接在主动退出、撤销登录或服务重启后失效。'}</p>
@@ -201,8 +230,16 @@
           <p class="hint">授权码交由本服务连接邮箱。仅测试连接不会保存授权码。加密保存后，退出或重启后仍可继续同步。临时连接在主动退出、撤销登录或服务重启后失效。</p>
           <div class="buttons">${submit('连接并同步')}${button('test', '仅测试连接')}${state.remembered ? button('disconnect', '清除已存授权码', 'danger') : ''}</div>
           <p id="mailResult" role="status"></p>
-        </form>`}
-    </section>
+        </form>`}`;
+    if (inbound) {
+      return `${inboundCard}
+      <section class="panel"><details ${linked || state.error ? 'open' : ''}>
+        <summary>备用方式：连接自己的 QQ 邮箱（IMAP 授权码）</summary>
+        <div class="mt">${imapBody}</div>
+        <details class="mt"><summary>想更换或取消 QQ 邮箱绑定？</summary><p>先断开当前连接，再填写新邮箱。断开后仍能查看和分类已同步的流水。要彻底撤销授权，请同时在 QQ 邮箱授权管理中删除授权码。</p></details>
+      </details></section>`;
+    }
+    return `<section class="panel">${imapBody}</section>
     <section class="panel guide"><h2>第一次连接</h2>
       <ol>
         <li><h3>开通招行邮件通知</h3><p>在招商银行 App 搜索「账务变动通知」，选中一卡通，开启 Email 通知并填写自己的 QQ 邮箱。需要记录小额交易时，可将通知起点设为 0 元。是否包含余额由你决定。</p></li>
@@ -308,7 +345,7 @@
     const available = Object.keys(tabs).filter(key => user.guest ? key === 'home' : key !== 'admin' || user.role === 'admin');
     view = available.includes(hash) ? hash : 'home';
     const [title, panel, path] = tabs[view];
-    document.title = `${title} · 薪动打卡`;
+    document.title = `${title} · 薪动账本`;
     document.body.classList.remove('welcome');
     app.innerHTML = `<header><div class="top">${brand}
       <nav aria-label="功能切换"><a href="${attendance}">考勤算薪</a><a href="${ledger}">收支记账</a><a href="#home" aria-current="page">我的账号</a></nav>
@@ -353,7 +390,7 @@
     toast.hidden = true;
     if (result.recoveryCode) return recovery(result.recoveryCode);
     if (action === 'login' || action === 'guest') {
-      location.replace(action === 'guest' ? ledger : attendance);
+      location.replace('/home');
     } else if (action === 'delete') {
       go('login');
       notice('账号已注销。');
@@ -464,7 +501,7 @@
           const blob = await request('/api/workspace/export');
           const link = document.createElement('a');
           link.href = URL.createObjectURL(blob);
-          link.download = '薪动打卡-工作区-' + new Date().toISOString().slice(0, 10) + '.json';
+          link.download = '薪动账本-工作区-' + new Date().toISOString().slice(0, 10) + '.json';
           document.body.append(link);
           link.click();
           link.remove();
@@ -485,6 +522,18 @@
         case 'disable':
           if (disabled !== 'true' && !confirm('停用这个账号并撤销其所有登录会话？')) return;
           await request(identity + 'disable', {id, disabled: disabled !== 'true'});
+          return render();
+        case 'copySender':
+          try {
+            await navigator.clipboard.writeText('95555@message.cmbchina.com');
+            notice('已复制招行发件地址：95555@message.cmbchina.com');
+          } catch {
+            notice('请手动复制：95555@message.cmbchina.com');
+          }
+          return;
+        case 'dismissConfirm':
+          await request(mailPath + 'dismiss-confirm', {});
+          notice('已清除转发确认提示。');
           return render();
         case 'test': return mailAction('test', byId('connect'));
         case 'sync':

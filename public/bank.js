@@ -152,6 +152,8 @@ function renderLedger() {
   el('expenses').textContent = available() ? money(stats.spent) : '—';
   el('spendHint').textContent = stats.spentCount + ' 笔 · 退款单列 ' + money(stats.totals.refund);
   renderCategories(stats, large.size);
+  renderBudgetCard(stats);
+  renderAnalyticsCard();
   renderSalary();
   const visible = scoped.filter(item => {
     const info = Money.classify(item);
@@ -249,9 +251,12 @@ function renderStatus() {
   const busy = working || state.busy;
   const linked = state.connected;
   el('ledgerUpgrade').hidden = !linked || canClassify();
-  el('syncLink').dataset.state = state.error ? 'error' : linked ? 'ok' : 'idle';
+  const inboundReady = Boolean(state.inboundEnabled && state.inboundAddress);
+  el('syncLink').dataset.state = state.error ? 'error' : (linked || inboundReady) ? 'ok' : 'idle';
   el('syncLink').querySelector('span').textContent = state.guest ? '体验账本 · 模拟数据' : busy ? '账本同步中…' : state.error ? '同步需检查' :
-    state.cached ? '账本离线 · 重新连接' : linked && state.lastCheck ? '账本已同步 · ' + localTime(state.lastCheck).slice(11,16) : '连接 QQ 邮箱';
+    linked && state.lastCheck ? '账本已同步 · ' + localTime(state.lastCheck).slice(11,16) :
+    inboundReady ? (state.lastInboundAt ? '自动收信 · ' + localTime(state.lastInboundAt).slice(11,16) : '专属邮箱已就绪') :
+    state.cached ? '账本离线 · 重新连接' : '连接邮箱';
   for (const picker of el('rows').querySelectorAll('select')) picker.disabled = !!busy;
   for (const button of el('rows').querySelectorAll('.confirm-salary')) button.disabled = !!busy || privateMode;
   el('saveEdit').disabled = !!busy || privateMode || !canClassify();
@@ -270,8 +275,8 @@ function renderStatus() {
   el('sync').disabled = state.guest || busy || !linked;
   el('sync').querySelector('span').textContent = state.guest ? '模拟数据' : busy ? '同步中…' : '立即同步';
   el('badge').textContent = state.guest ? '体验' : busy ? '同步中' : state.error ? '请检查' :
-    linked ? '已连接' : state.cached ? '离线' : '未连接';
-  el('badge').classList.toggle('on', !!linked && !state.error);
+    linked ? '已连接' : inboundReady ? '自动收信' : state.cached ? '离线' : '未连接';
+  el('badge').classList.toggle('on', (!!linked || inboundReady) && !state.error);
   el('rememberLabel').hidden = !state.canRemember;
   el('account').textContent = state.account || '';
   el('saved').textContent = state.remembered ? '已用当前 Windows 账户加密保存登录' : '仅本次运行有效';
@@ -506,7 +511,11 @@ function openEditor(item) {
   picks.hidden = item.kind !== 'debit';
   picks.replaceChildren();
   if (!picks.hidden) {
-    for (const code of ['food:breakfast','food:lunch','food:dinner','transport:bus','transport:metro','food:delivery','shopping:market','ai:api','ai:sub']) {
+    for (const code of [
+      'food:breakfast','food:lunch','food:dinner','food:delivery','food:drinks',
+      'shopping:necessities','shopping:laundry','shopping:market','shopping:online','shopping:haircut',
+      'transport:bus','transport:metro','transport:ride','living:phone','ai:api','ai:sub'
+    ]) {
       const option = document.createElement('button');
       option.type = 'button';
       option.textContent = Money.display(code).split(' / ')[1];
@@ -567,6 +576,176 @@ el('entryForm').onsubmit = async event => {
     error.hidden = false;
   }
 };
+
+const BUDGET_CATS = ['food', 'transport', 'ai', 'shopping', 'living', 'fun', 'subscription', 'learning', 'health', 'other'];
+const budgetDialog = el('budgetDialog');
+
+function renderBudgetCard(stats) {
+  const card = el('budgetCard');
+  if (!card) return;
+  const settings = window.Attendance?.settings || {};
+  const byCycle = period === 'cycle' && cycle;
+  const label = byCycle ? '本期预算' : '本月预算';
+  const refItems = byCycle
+    ? Money.range(entries, cycle.startKey, cycle.endKey)
+    : Money.range(entries, lastDate.slice(0, 8) + '01', lastDate);
+  const report = Money.budgetReport(Money.summarize(refItems), settings);
+  el('budgetHeading').textContent = label;
+  const tag = el('budgetStatusTag');
+  if (report.overCount) {
+    tag.hidden = false; tag.className = 'badge danger'; tag.textContent = '超支 ' + report.overCount;
+  } else if (report.warnCount) {
+    tag.hidden = false; tag.className = 'badge warn'; tag.textContent = '预警 ' + report.warnCount;
+  } else {
+    tag.hidden = true;
+  }
+  const body = el('budgetBody');
+  if (!report.total && !report.categories.length) {
+    body.replaceChildren();
+    const empty = document.createElement('p');
+    empty.className = 'bud-empty';
+    empty.textContent = '尚未设置预算。点右上角「设置预算」可配置月度总预算与餐饮、AI 消费等分类上限，超支前桌宠会主动提醒。';
+    body.append(empty);
+    return;
+  }
+  const makeRow = (item, title) => {
+    const row = document.createElement('div');
+    row.className = 'bud-row ' + item.level;
+    const top = document.createElement('div');
+    top.className = 'bud-top';
+    const name = document.createElement('span');
+    name.textContent = title;
+    const val = document.createElement('b');
+    val.textContent = privateMode ? '***' : money(item.spent) + ' / ' + money(item.limit);
+    top.append(name, val);
+    const track = document.createElement('div');
+    track.className = 'bud-track';
+    const fill = document.createElement('i');
+    fill.style.width = (privateMode ? 0 : Math.min(100, Math.max(0, item.pct))).toFixed(1) + '%';
+    track.append(fill);
+    const sub = document.createElement('div');
+    sub.className = 'bud-sub';
+    const pct = document.createElement('span');
+    pct.textContent = privateMode ? '已隐藏' : Math.round(item.pct) + '%';
+    const rem = document.createElement('em');
+    rem.textContent = privateMode ? '***' : (item.remaining < 0 ? '超支 ' + money(Math.abs(item.remaining)) : '剩 ' + money(item.remaining));
+    sub.append(pct, rem);
+    row.append(top, track, sub);
+    return row;
+  };
+  body.replaceChildren();
+  if (report.total) body.append(makeRow(report.total, '总预算'));
+  if (report.categories.length) {
+    const grid = document.createElement('div');
+    grid.className = 'bud-cats';
+    for (const c of report.categories) grid.append(makeRow(c, c.label));
+    body.append(grid);
+  }
+}
+
+function renderAnalyticsCard() {
+  const body = el('analyticsBody');
+  if (!body) return;
+  const trend = Money.monthlyTrend(allEntries, 6);
+  const cards = Money.cardOverview(allEntries);
+  const hasTrend = trend.months.some(m => m.hasData);
+  if (!hasTrend && !cards.hasBalance) {
+    body.replaceChildren();
+    const empty = document.createElement('p');
+    empty.className = 'bud-empty';
+    empty.textContent = '同步银行流水后，这里会展示近 6 个月收支对比、储蓄率趋势与多卡余额分布。';
+    body.append(empty);
+    return;
+  }
+  const parts = [];
+  if (hasTrend) {
+    const lastActive = [...trend.months].reverse().find(m => m.hasData) || trend.months.at(-1);
+    const activeMonths = Math.max(1, trend.months.filter(m => m.hasData).length);
+    const avgSpent = Math.round(trend.totalSpent / activeMonths);
+    const netText = privateMode ? '***' : (trend.totalNet >= 0 ? '+' : '−') + money(Math.abs(trend.totalNet));
+    const srText = privateMode ? '***' : (lastActive.savingsRate == null ? '—' : lastActive.savingsRate.toFixed(0) + '%');
+    const W = 440, H = 108, top = 12, bottom = 22, plotH = H - top - bottom;
+    const maxVal = Math.max(trend.maxFlow, 100);
+    const slot = W / trend.months.length, bw = 15;
+    const bars = trend.months.map((m, i) => {
+      const cx = slot * i + slot / 2;
+      const hIn = privateMode ? 0 : Math.max(m.incoming ? 2 : 0, (m.incoming / maxVal) * plotH);
+      const hSp = privateMode ? 0 : Math.max(m.spent ? 2 : 0, (m.spent / maxVal) * plotH);
+      return `<g>
+        <rect x="${(cx - bw - 2).toFixed(1)}" y="${(H - bottom - hIn).toFixed(1)}" width="${bw}" height="${hIn.toFixed(1)}" rx="3" fill="#0d8f6d" opacity="${m.hasData ? 0.88 : 0.18}"/>
+        <rect x="${(cx + 2).toFixed(1)}" y="${(H - bottom - hSp).toFixed(1)}" width="${bw}" height="${hSp.toFixed(1)}" rx="3" fill="#d97736" opacity="${m.hasData ? 0.9 : 0.18}"/>
+        <text x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" fill="#627776" font-size="11">${m.label}</text>
+      </g>`;
+    }).join('');
+    parts.push(`<div class="an-kpis">
+      <div><small>近6月净结余</small><b class="${trend.totalNet < 0 ? 'neg' : 'pos'}">${netText}</b></div>
+      <div><small>${lastActive.label}储蓄率</small><b>${srText}</b></div>
+      <div><small>均月支出</small><b>${privateMode ? '***' : money(avgSpent)}</b></div>
+    </div>
+    <div class="an-legend"><span><i style="background:#0d8f6d"></i>收入</span><span><i style="background:#d97736"></i>支出</span></div>
+    <svg class="an-chart-svg" viewBox="0 0 ${W} ${H}">${bars}</svg>`);
+  }
+  if (cards.hasBalance) {
+    const total = Math.max(1, cards.cards.reduce((a, c) => a + Math.max(0, c.balance), 0));
+    parts.push(`<div class="an-assets">
+      <div class="an-assets-head"><span>银行卡资产汇总</span><b>${money(cards.totalBalance)}</b></div>
+      ${cards.cards.map(c => {
+        const share = privateMode ? 0 : Math.min(100, Math.max(0, (Math.max(0, c.balance) / total) * 100));
+        return `<div class="an-asset-row"><span>尾号 ${c.tail}</span><div class="an-asset-bar"><i style="width:${share.toFixed(1)}%"></i></div><b>${money(c.balance)}</b></div>`;
+      }).join('')}
+    </div>`);
+  }
+  body.innerHTML = parts.join('');
+}
+
+function openBudgetDialog() {
+  if (privateMode || !budgetDialog) return;
+  const settings = window.Attendance?.settings || {};
+  el('budgetTotalInput').value = Number(settings.monthlyBudget) > 0 ? settings.monthlyBudget : '';
+  const container = el('budgetCatInputs');
+  container.replaceChildren();
+  const cb = settings.categoryBudgets || {};
+  for (const key of BUDGET_CATS) {
+    const wrap = document.createElement('div');
+    const lbl = document.createElement('label');
+    lbl.htmlFor = 'budCat_' + key;
+    lbl.textContent = Money.labels[key];
+    const inp = document.createElement('input');
+    inp.id = 'budCat_' + key;
+    inp.type = 'number';
+    inp.min = '0';
+    inp.max = '1000000';
+    inp.step = '1';
+    inp.placeholder = '不限';
+    inp.value = cb[key] ? cb[key] : '';
+    wrap.append(lbl, inp);
+    container.append(wrap);
+  }
+  el('budgetError').hidden = true;
+  if (!budgetDialog.open) budgetDialog.showModal();
+}
+
+el('btnOpenBudget')?.addEventListener('click', openBudgetDialog);
+el('closeBudget')?.addEventListener('click', () => budgetDialog.close());
+el('cancelBudget')?.addEventListener('click', () => budgetDialog.close());
+el('budgetForm')?.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!window.Attendance?.saveSettings) return;
+  const monthlyBudget = Math.max(0, Number(el('budgetTotalInput').value) || 0);
+  const categoryBudgets = {};
+  for (const key of BUDGET_CATS) {
+    const val = Number(el('budCat_' + key)?.value);
+    if (Number.isFinite(val) && val > 0) categoryBudgets[key] = Math.round(val * 100) / 100;
+  }
+  try {
+    await window.Attendance.saveSettings({ monthlyBudget, categoryBudgets });
+    budgetDialog.close();
+    renderLedger();
+  } catch {
+    el('budgetError').textContent = '保存失败，请稍后重试。';
+    el('budgetError').hidden = false;
+  }
+});
 
 function renderCategories(stats, largeCount) {
   const active = filter.split(':')[0];
@@ -663,7 +842,7 @@ function showView() {
   el('attendanceView').hidden = showBook;
   el(showBook ? 'ledgerTab' : 'attendanceTab').setAttribute('aria-current', 'page');
   el(showBook ? 'attendanceTab' : 'ledgerTab').removeAttribute('aria-current');
-  document.title = '薪动打卡 · ' + (showBook ? '收支记账' : '考勤算薪');
+  document.title = '薪动账本 · ' + (showBook ? '收支记账' : '考勤算薪');
   if (showBook) {
     renderLedger();
     request();
@@ -698,13 +877,14 @@ el('syncLink').onclick = () => {
   el('mailSettings').open = true;
 };
 window.addEventListener('hashchange', showView);
+window.addEventListener('attendancechange', () => { if (!el('bankView').hidden) renderLedger(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden) request(); });
 setInterval(() => { if (!document.hidden) request(); }, 5000);
 showView();
 if (el('bankView').hidden) request();
 
 return {
-  summary, latestBalance, ledgerBalance, selectTail,
+  summary, latestBalance, ledgerBalance, selectTail, openBudgetDialog,
   get tails() { return [...tails]; }, get selectedTail() { return selectedTail; },
   request, largeLimit, get snapshot() { return { ...state, entries, working }; },
   petText() {

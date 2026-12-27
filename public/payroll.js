@@ -2,110 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const ws = window.salaryWorkspace;
-  const SKIN_THEMES = {
-    chatgpt: {
-      dark: false, pos: '72% 16%',
-      bg: '#F6F3FA', cardSolid: '#FFFFFF', soft: 'rgba(236, 231, 246, 0.72)',
-      ink: '#1E1A2D', ink2: '#595172', muted: '#867EA0',
-      edge: 'rgba(30, 26, 45, 0.10)', accent: '#6354CF', accentInk: '#FFFFFF', accentSoft: 'rgba(99, 84, 207, 0.14)',
-      warm: '#C96694', warmSoft: 'rgba(201, 102, 148, 0.16)', good: '#288868',
-      veil: 'linear-gradient(180deg, rgba(246, 243, 250, 0.24) 0%, rgba(246, 243, 250, 0.34) 55%, rgba(246, 243, 250, 0.62) 100%)'
-    },
-    deepseek: {
-      dark: false, pos: '78% 18%',
-      bg: '#EFF6FC', cardSolid: '#FFFFFF', soft: 'rgba(227, 240, 252, 0.74)',
-      ink: '#0F1B2E', ink2: '#475D7A', muted: '#7A90AD',
-      edge: 'rgba(15, 27, 46, 0.10)', accent: '#1E5CE6', accentInk: '#FFFFFF', accentSoft: 'rgba(30, 92, 230, 0.14)',
-      warm: '#E06B34', warmSoft: 'rgba(224, 107, 52, 0.16)', good: '#168A58',
-      veil: 'linear-gradient(180deg, rgba(239, 246, 252, 0.24) 0%, rgba(239, 246, 252, 0.34) 55%, rgba(239, 246, 252, 0.62) 100%)'
-    },
-    claude: {
-      dark: false, pos: '76% 14%',
-      bg: '#FBF5EC', cardSolid: '#FFFEFC', soft: 'rgba(244, 233, 217, 0.76)',
-      ink: '#241D17', ink2: '#6B5A4D', muted: '#9A8879',
-      edge: 'rgba(36, 29, 23, 0.10)', accent: '#C45D3B', accentInk: '#FFFFFF', accentSoft: 'rgba(196, 93, 59, 0.14)',
-      warm: '#C98229', warmSoft: 'rgba(201, 130, 41, 0.17)', good: '#2E7D5B',
-      veil: 'linear-gradient(180deg, rgba(251, 245, 236, 0.22) 0%, rgba(251, 245, 236, 0.32) 55%, rgba(251, 245, 236, 0.60) 100%)'
-    },
-    gemini: {
-      dark: false, pos: '50% 8%',
-      bg: '#F5F2FB', cardSolid: '#FFFFFF', soft: 'rgba(237, 231, 250, 0.74)',
-      ink: '#1D1830', ink2: '#5B5178', muted: '#8C81A8',
-      edge: 'rgba(29, 24, 48, 0.10)', accent: '#6D4CE6', accentInk: '#FFFFFF', accentSoft: 'rgba(109, 76, 230, 0.14)',
-      warm: '#D85B9E', warmSoft: 'rgba(216, 91, 158, 0.16)', good: '#228B6B',
-      veil: 'linear-gradient(180deg, rgba(245, 242, 251, 0.28) 0%, rgba(245, 242, 251, 0.38) 55%, rgba(245, 242, 251, 0.64) 100%)'
-    },
-    kimi: {
-      dark: true, pos: '74% 14%',
-      bg: '#0C1428', cardSolid: '#15203B', soft: 'rgba(30, 44, 74, 0.72)',
-      ink: '#F2F6FF', ink2: '#B1C1E0', muted: '#788BB0',
-      edge: 'rgba(220, 235, 255, 0.14)', accent: '#7CA8FF', accentInk: '#07152D', accentSoft: 'rgba(124, 168, 255, 0.20)',
-      warm: '#F5B763', warmSoft: 'rgba(245, 183, 99, 0.20)', good: '#4CE0A8',
-      veil: 'linear-gradient(180deg, rgba(12, 20, 40, 0.34) 0%, rgba(12, 20, 40, 0.44) 55%, rgba(12, 20, 40, 0.72) 100%)'
-    },
-    qwen: {
-      dark: false, pos: '74% 14%',
-      bg: '#F8F4EC', cardSolid: '#FFFEFC', soft: 'rgba(237, 233, 244, 0.74)',
-      ink: '#1A1F33', ink2: '#555E78', muted: '#858FA8',
-      edge: 'rgba(26, 31, 51, 0.10)', accent: '#3D52A8', accentInk: '#FFFFFF', accentSoft: 'rgba(61, 82, 168, 0.14)',
-      warm: '#C57838', warmSoft: 'rgba(197, 120, 56, 0.16)', good: '#298364',
-      veil: 'linear-gradient(180deg, rgba(248, 244, 236, 0.24) 0%, rgba(248, 244, 236, 0.34) 55%, rgba(248, 244, 236, 0.62) 100%)'
-    },
-    glm: {
-      dark: true, pos: '74% 12%',
-      bg: '#141210', cardSolid: '#201C19', soft: 'rgba(46, 39, 34, 0.74)',
-      ink: '#F7F1E8', ink2: '#C7BBB0', muted: '#8F8378',
-      edge: 'rgba(255, 245, 232, 0.14)', accent: '#D8A657', accentInk: '#1A1308', accentSoft: 'rgba(216, 166, 87, 0.20)',
-      warm: '#EC8A60', warmSoft: 'rgba(236, 138, 96, 0.20)', good: '#5AD198',
-      veil: 'linear-gradient(180deg, rgba(20, 18, 16, 0.36) 0%, rgba(20, 18, 16, 0.48) 55%, rgba(20, 18, 16, 0.74) 100%)'
-    }
-  };
-  let activeSkin = '';
-  function resolveSkin(raw) {
-    const s = String(raw || 'chatgpt').toLowerCase();
-    const alias = { whale: 'deepseek', cat: 'gemini', capy: 'claude', pixel: 'chatgpt', gpt: 'chatgpt' };
-    const key = alias[s] || s;
-    return SKIN_THEMES[key] ? key : 'chatgpt';
-  }
-  function applyTheme(raw) {
-    const sk = resolveSkin(raw);
-    if (activeSkin === sk) return;
-    activeSkin = sk;
-    const th = SKIN_THEMES[sk];
-    const root = document.documentElement.style;
-    const vars = th.dark ? {
-      card: 'rgba(18, 22, 32, 0.74)', headerBg: 'rgba(14, 18, 28, 0.66)',
-      glassEdge: 'rgba(255, 255, 255, 0.13)', textHalo: 'rgba(0, 0, 0, 0.72)',
-      dialogBg: 'rgba(20, 24, 34, 0.94)', inputBg: 'rgba(34, 42, 60, 0.76)',
-      offBg: 'rgba(255, 255, 255, 0.04)', workBg: 'rgba(255, 255, 255, 0.10)',
-      danger: '#FB7185', shadow: '0 2px 8px rgba(0, 0, 0, 0.30), 0 12px 32px rgba(0, 0, 0, 0.42)'
-    } : {
-      card: 'rgba(255, 255, 255, 0.74)', headerBg: 'rgba(255, 255, 255, 0.56)',
-      glassEdge: 'rgba(255, 255, 255, 0.72)', textHalo: 'rgba(255, 255, 255, 0.90)',
-      dialogBg: 'rgba(255, 255, 255, 0.94)', inputBg: th.soft,
-      offBg: 'rgba(127, 127, 140, 0.07)', workBg: 'rgba(255, 255, 255, 0.68)',
-      danger: '#BE3455', shadow: '0 2px 6px rgba(24, 18, 48, 0.05), 0 10px 28px rgba(24, 18, 48, 0.08)'
-    };
-    const tokens = {
-      bg: th.bg, card: vars.card, 'card-solid': th.cardSolid, soft: th.soft,
-      ink: th.ink, 'ink-2': th.ink2, muted: th.muted, edge: th.edge,
-      accent: th.accent, 'accent-ink': th.accentInk, 'accent-soft': th.accentSoft,
-      warm: th.warm, 'warm-soft': th.warmSoft, good: th.good,
-      'glass-edge': vars.glassEdge, 'header-bg': vars.headerBg, 'text-halo': vars.textHalo,
-      'dialog-bg': vars.dialogBg, 'input-bg': vars.inputBg,
-      'off-bg': vars.offBg, 'work-bg': vars.workBg, danger: vars.danger, shadow: vars.shadow
-    };
-    for (const [k, v] of Object.entries(tokens)) root.setProperty('--' + k, v);
-    const art = document.querySelector('.p-bg-art');
-    const veil = document.querySelector('.p-bg-veil');
-    if (art) {
-      art.style.backgroundImage = `url('/pets/${sk}/wallpaper.jpg')`;
-      art.style.backgroundPosition = th.pos;
-    }
-    if (veil) veil.style.background = th.veil;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.setAttribute('content', th.bg);
-  }
+  const {applyTheme}=window.LedgerTheme;
   const esc = value => String(value).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const fmt = cents => (cents<0?'-':'')+'¥'+(Math.abs(cents)/100).toFixed(2).replace(/\.00$/,'');
   const num = value => Math.round(Number(value)*100);
@@ -127,7 +24,7 @@
     if (!state || hidden) return;
     const s=state, p=s.plan, monthly=p.mode==='monthly', daily=p.mode==='daily';
     const info = monthly ? '月薪 '+fmt(s.base)+'，请假扣款 '+fmt(s.deducted) :
-      daily ? '日薪打卡 '+s.attendance+' 天，补扣 '+fmt(s.extra) : '工作量逐笔计费，可在休息日记工';
+      daily ? '日薪打卡 '+s.attendance+' 天，补扣 '+fmt(s.extra) : '打卡记次及补扣 '+fmt(s.base+s.extra)+' · 可另记工作量';
     const jobsPerDay = new Map();
     for (const j of s.jobs) jobsPerDay.set(j.date, (jobsPerDay.get(j.date)||0)+1);
     const schedule = s.days.map(d=>{
@@ -151,7 +48,7 @@
         <div class="stats"><div><small>按量收入</small><b>${fmt(s.piece)}</b></div><div><small>已核对收款</small><b>${fmt(s.received)}</b></div>
         <div><small>${s.difference<0?'超出应收':'尚待收款'}</small><b>${fmt(Math.abs(s.difference))}</b></div></div>
       </section>
-      ${!s.since?'<div class="sub">先选计薪方式。未配置时按原日薪和已有打卡预览，月薪无需每日打卡。</div>':''}
+      ${!s.since?'<div class="sub">已沿用考勤设置。打卡记次已包含在应收中，无需重复记工。</div>':''}
       <div class="tools">
         ${monthly?btn('leave','记请假','','primary'):daily?'<a class="button primary" href="/?tab=1#attendance">日薪打卡</a>':''}
         ${btn('job','＋ 记工作量','',p.mode==='piece'?'primary':'')}
@@ -167,12 +64,12 @@
         </article>
       </div><div class="stack">
         <article><div class="line"><h2>收入明细</h2><small>按自然月统计</small></div>
-          ${p.mode==='piece'?'':'<div class="item"><div><strong>'+modes[p.mode]+' · '+fmt(main)+'</strong><small>'+difference(main-sumFor('base'))+'</small></div>'+btn('receive','收款','base')+'</div>'}
+          ${p.mode==='piece'&&!main?'':'<div class="item"><div><strong>'+modes[p.mode]+' · '+fmt(main)+'</strong><small>'+difference(main-sumFor('base'))+'</small></div>'+btn('receive','收款','base')+'</div>'}
           ${jobs||'<p class="empty">今天上了几节课，做了几单？点「记工作量」添加，同一天可以记多份工作。</p>'}
         </article>
         <article><div class="line"><h2>到账明细</h2><small>${s.receipts.length} 笔</small></div>
           ${receipts||'<p class="empty">选择工作，关联一笔银行入账或登记现金收款。支持分次到账。</p>'}
-          <details><summary>收款如何计入账本？</summary>银行流水只作核对，收入簿不会再次增加余额。现金只在本页记录。手工登记后若收到同一笔银行通知，请先撤销手工记录。应收为估算，未自动扣税或社保。</details>
+          <details><summary>收款如何计入账本？</summary>银行流水只作核对，收入簿不会再次增加余额。收入簿手工收款同步计入综合账本现金。手工登记后若收到同一笔银行通知，请先撤销手工记录。应收为估算，未自动扣税或社保。</details>
         </article>
       </div></div>`;
   }
@@ -192,7 +89,7 @@
       render();
       if(payload) $('notice').textContent=ws.guest?'已保存到体验空间':'已保存到当前账号';
     } catch (e) {
-      if (!activeSkin) applyTheme('chatgpt');
+      if (!window.LedgerTheme.active) applyTheme('chatgpt');
       $($('modal').open?'error':'notice').textContent=e.message+'。请核对后再操作。';
     } finally { busy=false; $('save').disabled=false; }
   }
@@ -288,7 +185,7 @@
   }
   function receiptDialog(id) {
     const targets={};
-    if (state.plan.mode!=='piece') targets.base=state.base+state.extra-state.deducted;
+    if (state.plan.mode!=='piece'||state.base+state.extra>0) targets.base=state.base+state.extra-state.deducted;
     for(const j of state.jobs) targets[j.id]=j.total;
     if(!Object.keys(targets).length) return modal('还没有工作记录','请先添加本月的课时、订单或其他工作。');
     const title=key=>key==='base'?nameOf(key):state.jobs.find(j=>j.id===key).date.slice(5)+' '+nameOf(key);
@@ -297,7 +194,7 @@
     for(const b of state.available) sources[b.id]=b.date+' '+b.label+' · 可用 '+fmt(b.left);
     const f=modal('核对到账',select('对应工作','target',opts,id)+select('收款来源','source',sources,'')+
       group('manual',field('实际到账日','date',today(),'date'))+cash('本次核对金额（元）','amount',0,0.01)+
-      '<small>允许分次到账和跨月收款。只在收入簿核对，不改动银行流水或余额。同一笔手工记录和银行通知请勿重复登记。</small>',
+      '<small>允许分次到账和跨月收款。只在收入簿核对，现金会计入综合账本。同一笔手工记录和银行通知请勿重复登记。</small>',
       v=>({action:'receipt',target:v.target,source:v.source,date:v.date,amount:num(v.amount)}));
     $('editor').oninput=e=>{
       if (e && !['source','target'].includes(e.target.name)) return;

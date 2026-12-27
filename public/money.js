@@ -9,6 +9,8 @@ const Money = (() => {
       ['breakfast', '早餐', /早餐|早饭|早点/], ['lunch', '午餐', /午餐|午饭/],
       ['dinner', '晚餐', /晚餐|晚饭/], ['delivery', '外卖', /外卖|饿了么/],
       ['canteen', '食堂', /食堂/], ['drinks', '咖啡茶饮', /咖啡|奶茶|茶饮|瑞幸|蜜雪冰城|星巴克/],
+      ['water', '饮料酒水', /饮料|矿泉水|汽水|啤酒|果汁|可乐/],
+      ['fruit', '水果', /水果|果切|鲜果|苹果店|西瓜/],
       ['snack', '小吃甜点', /甜品|甜点|夜宵|小吃|烘焙|蛋糕/],
       ['dining', '餐厅快餐', /餐厅|饭店|饭馆|快餐|面馆|面食|包子|烧烤|麻辣烫|火锅|肯德基|麦当劳/]
     ], /餐饮/],
@@ -20,46 +22,68 @@ const Money = (() => {
       ['transit', '乘车码公交卡', /乘车码|乘车费|公交一卡通|交通联合|天津通卡|天津城市一卡通|银联乘车/]
     ], /公共交通/],
     shopping: ['购物日用', [
+      ['necessities', '日用品', /日用品|杂货铺|纸巾|洗衣液|洗发水|沐浴露|肥皂|洗洁精/],
+      ['laundry', '洗衣洗鞋', /洗衣|洗鞋|干洗|自助洗衣|洗护|laundry/i],
       ['fresh', '生鲜菜场', /生鲜|菜市场|买菜|蔬菜|水果店|果蔬|农贸市场/],
-      ['market', '超市便利店', /超市|便利店/], ['necessities', '日用品', /日用品|杂货铺/],
-      ['clothes', '服饰鞋包', /服饰|服装|鞋店|优衣库/], ['beauty', '美妆护理', /美妆|化妆品|理发|美发/],
-      ['digital', '数码家电', /数码|家电|电器城|手机维修|电脑维修|小米之家|苹果专卖/],
-      ['mall', '百货网购', /百货|商场|京东商城|天猫超市/]
+      ['market', '超市便利店', /超市|便利店|罗森|全家|7-11|711|好想来|零食很忙/],
+      ['online', '网购电商', /淘宝|拼多多|京东(?!商城)|天猫(?!超市)|得物|唯品会|闲鱼/],
+      ['clothes', '服饰鞋包', /服饰|服装|鞋店|优衣库|ZARA|HM|内衣|外套|运动鞋/i],
+      ['beauty', '洗护美妆', /美妆|化妆品|护肤|洗面奶|牙膏|牙刷|防晒/],
+      ['haircut', '理发造型', /理发|美发|剪发|造型|理发店|快剪/],
+      ['digital', '数码家电', /数码|家电|电器城|手机维修|电脑维修|小米之家|苹果专卖|充电线|耳机|手机壳/],
+      ['mall', '百货商场', /百货|商场|京东商城|天猫超市/]
     ]],
-    living: ['居住缴费', [
+    living: ['居住生活', [
       ['rent', '房租', /房租|租房|公寓租金/], ['water', '水费', /水费/],
       ['power', '电费', /电费/], ['gas', '燃气费', /燃气费|天然气费/],
       ['phone', '话费宽带', /宽带费|话费|中国移动|中国联通|中国电信/],
-      ['property', '物业费', /物业费/], ['home', '家居维修', /家具|家居|家政|搬家费|房屋维修/]
+      ['property', '物业费', /物业费/], ['home', '家居用品', /家具|家居|四件套|收纳|灯具/],
+      ['clean', '家政保洁', /家政|保洁|搬家费/],
+      ['repair', '维修开锁', /维修|开锁|管道疏通|房屋维修/],
+      ['dorm', '寝室校园', /校园卡|校园水电|寝室电费|宿舍/],
+      ['service', '生活服务', /生活服务|配钥匙|寄修|证件照/]
     ]],
     health: ['医疗健康', [
-      ['hospital', '看病挂号', /(?<!宠物)医院|门诊|口腔|挂号费|诊所/],
+      ['hospital', '看病挂号', /(?<!宠物)医院|门诊|挂号费|诊所/],
+      ['dental', '牙科口腔', /牙科|口腔|洗牙|补牙/],
       ['medicine', '药品', /药房|药店|大药堂/], ['exam', '体检', /体检/],
+      ['glasses', '配镜护眼', /眼镜|配镜|隐形眼镜|眼药水/],
+      ['insurance', '医保保险', /医保|保险费|重疾险|百万医疗/],
       ['sport', '运动健身', /健身|游泳馆|羽毛球|篮球馆|瑜伽|体育馆|运动场/]
     ], /医疗/],
     learning: ['学习办公', [
       ['books', '书籍教材', /书店|图书|教材/], ['class', '课程培训', /学费|课程费|培训费|教育培训/],
-      ['exam', '考试考证', /考试费|报名费/], ['office', '文具打印', /文具|打印店|复印店|办公用品/]
+      ['exam', '考试考证', /考试费|报名费/],
+      ['print', '打印复印', /打印店|复印店|打印|复印/],
+      ['cert', '证书资料', /资料|讲义|网课|真题|查重/],
+      ['software', '办公软件', /Notion|Office|WPS|Typora|Obsidian|PDF/i],
+      ['office', '文具办公', /文具|办公用品|笔|笔记本/]
     ]],
     fun: ['休闲娱乐', [
       ['game', '游戏充值', /游戏充值|游戏点卡|游戏道具|点券|王者荣耀|原神充值|Steam游戏|腾讯游戏|网游充值/i],
-      ['film', '电影演出', /电影票|电影院|影城|剧场|演唱会/], ['party', '聚会玩乐', /剧本杀|密室逃脱|KTV|网咖|网吧|游乐园|台球/i],
+      ['film', '电影演出', /电影票|电影院|影城|剧场|演唱会/],
+      ['party', '聚会玩乐', /剧本杀|密室逃脱|KTV|网咖|网吧|游乐园|台球|桌游|酒吧/i],
+      ['photo', '拍照修图', /拍照|修图|写真|约拍|冲洗照片/],
+      ['blindbox', '潮玩盲盒', /盲盒|手办|泡泡玛特|扭蛋|乐高/],
       ['stream', '直播打赏', /直播打赏|抖币充值/], ['hobby', '兴趣爱好']
     ]],
     subscription: ['会员订阅', [
-      ['media', '影音会员', /视频会员|音乐会员|爱奇艺会员|腾讯视频VIP/i],
-      ['software', '软件云服务', /云盘会员|软件订阅|云服务费|iCloud\+/i],
+      ['media', '影音会员', /视频会员|爱奇艺会员|腾讯视频VIP|B站大会员|优酷/i],
+      ['music_vip', '音乐VIP', /音乐会员|QQ音乐|网易云|Spotify/i],
+      ['cloud', '网盘存储', /云盘会员|百度网盘|阿里云盘|夸克网盘|iCloud\+/i],
+      ['reading', '读书会员', /微信读书|得到|知乎盐选|樊登/],
+      ['software', '软件云服务', /软件订阅|云服务费/],
       ['renew', '自动续费', /自动续费|自动续订|连续包[月季年]|会员续费/], ['other', '其他订阅', /会员订阅|订阅费/]
     ]],
     ai: ['AI 消费', [
       ['api', 'API 中转', /API|中转站|OpenAI|Anthropic|DeepSeek|硅基流动|SiliconFlow|Token/i],
       ['sub', 'AI 会员', /ChatGPT|Claude|Gemini|Cursor|Copilot|Midjourney|Perplexity/i],
       ['gpu', '算力服务器', /AutoDL|腾讯云|阿里云|算力|GPU/i],
-      ['other', '其他 AI']
+      ['tool', '效率插件'], ['other', '其他 AI']
     ], /\bAI\b|大模型|人工智能/i],
     social: ['人情往来', [
       ['gift', '礼物鲜花', /礼品店|鲜花店|花店|礼物/], ['occasion', '红包随礼', /礼金|随礼|份子钱|发红包/],
-      ['family', '孝亲家用'], ['treat', '请客聚餐']
+      ['family', '孝亲家用'], ['treat', '请客聚餐'], ['date', '约会聚餐']
     ]],
     travel: ['旅游度假', [
       ['stay', '酒店民宿', /住宿费|酒店|民宿|旅馆/], ['plane', '机票', /航空公司|机票/],
@@ -74,7 +98,8 @@ const Money = (() => {
       ['goods', '用品洗护', /猫砂|宠物用品|宠物美容/]
     ], /宠物/],
     other: ['其他消费', [
-      ['express', '快递邮寄', /快递费|邮寄费|顺丰速运/], ['fee', '手续费', /手续费/],
+      ['express', '快递邮寄', /快递费|邮寄费|顺丰速运|菜鸟驿站|丰巢/], ['fee', '手续费', /手续费/],
+      ['fine', '罚款赔付', /罚款|违约金|赔付/], ['lost', '意外损耗'],
       ['donation', '公益捐赠', /捐赠|公益捐款/], ['misc', '临时杂项']
     ]],
     unknown: ['待分类', []]
@@ -168,6 +193,9 @@ const Money = (() => {
     if (item.kind === 'transferIn') return { category: 'salary', reason: '来源待确认', provisional: true };
     if (item.kind === 'transferOut') return { category: 'transfer', reason: '转出通知' };
     if (item.kind === 'credit') {
+      if (/零钱通提现|零钱通转出|微信零钱提现|余额宝转出|余额宝提现|理财赎回|转入零钱|余额宝转入|零钱充值/.test(item.label)) {
+        return { category: 'transfer', reason: '资金划转' };
+      }
       return /工资|薪金/.test(item.label)
         ? { category: 'salary', reason: '摘要注明工资或薪金' }
         : { category: 'income', reason: '普通入账' };
@@ -226,15 +254,246 @@ const Money = (() => {
         spentCount++;
       }
     }
-    return { totals, counts, details, spent, spentCount, incoming, outgoing: outgoingTotal, provisionalSalary, provisionalCount };
+    const income = totals.salary + totals.income;
+    const netSpent = spent - totals.refund;
+    return { income, netSpent, totals, counts, details, spent, spentCount, incoming, outgoing: outgoingTotal, provisionalSalary, provisionalCount };
   }
 
   function range(items, start, end = start) {
     return items.filter(item => dateOf(item) >= start && dateOf(item) <= end);
   }
 
+  function toCents(yuan) {
+    const n = Number(yuan);
+    return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+  }
+
+  function budgetLevel(pct) {
+    if (pct > 100) return 'over';
+    if (pct >= 80) return 'warn';
+    return 'ok';
+  }
+
+  function budgetReport(stats, { monthlyBudget = 0, categoryBudgets = {} } = {}) {
+    const totalLimit = toCents(monthlyBudget);
+    const totalSpent = stats?.spent || 0;
+    const total = totalLimit > 0 ? {
+      limit: totalLimit,
+      spent: totalSpent,
+      remaining: totalLimit - totalSpent,
+      pct: Math.round((totalSpent / totalLimit) * 1000) / 10,
+      level: budgetLevel((totalSpent / totalLimit) * 100)
+    } : null;
+
+    const categories = [];
+    if (categoryBudgets && typeof categoryBudgets === 'object') {
+      for (const key of purchases) {
+        if (key === 'unknown') continue;
+        const limit = toCents(categoryBudgets[key]);
+        if (limit <= 0) continue;
+        const spent = stats?.totals?.[key] || 0;
+        const pctRaw = (spent / limit) * 100;
+        categories.push({
+          key,
+          label: labels[key],
+          limit,
+          spent,
+          remaining: limit - spent,
+          pct: Math.round(pctRaw * 10) / 10,
+          level: budgetLevel(pctRaw)
+        });
+      }
+    }
+    categories.sort((a, b) => b.pct - a.pct || b.spent - a.spent);
+    const items = total ? [total, ...categories] : categories;
+    return {
+      total,
+      categories,
+      warnCount: items.filter(x => x.level === 'warn').length,
+      overCount: items.filter(x => x.level === 'over').length
+    };
+  }
+
+  function shiftMonthKey(monthKey, delta) {
+    const [y, m] = monthKey.split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0');
+  }
+
+  function monthlyTrend(items, count = 6, endMonth = null) {
+    const end = /^\d{4}-\d{2}$/.test(String(endMonth || ''))
+      ? endMonth
+      : localTime(Date.now()).slice(0, 7);
+    const bucket = Object.create(null);
+    for (const item of items || []) {
+      const m = dateOf(item).slice(0, 7);
+      if (!bucket[m]) bucket[m] = [];
+      bucket[m].push(item);
+    }
+    const months = [];
+    let maxFlow = 0, totalIncoming = 0, totalSpent = 0;
+    for (let i = count - 1; i >= 0; i--) {
+      const month = shiftMonthKey(end, -i);
+      const list = bucket[month] || [];
+      const raw = summarize(list);
+      const stats = { ...raw, incoming: raw.income, spent: raw.netSpent };
+      const net = stats.incoming - stats.spent;
+      const savingsRate = stats.incoming > 0 ? Math.round((net / stats.incoming) * 1000) / 10 : null;
+      if (stats.incoming > maxFlow) maxFlow = stats.incoming;
+      if (stats.spent > maxFlow) maxFlow = stats.spent;
+      totalIncoming += stats.incoming;
+      totalSpent += stats.spent;
+      months.push({
+        month,
+        label: Number(month.slice(5, 7)) + '月',
+        incoming: stats.incoming,
+        spent: stats.spent,
+        net,
+        savingsRate,
+        count: list.length,
+        hasData: list.length > 0
+      });
+    }
+    const totalNet = totalIncoming - totalSpent;
+    return {
+      months,
+      maxFlow,
+      totalIncoming,
+      totalSpent,
+      totalNet,
+      avgSavingsRate: totalIncoming > 0 ? Math.round((totalNet / totalIncoming) * 1000) / 10 : null
+    };
+  }
+
+  function cardOverview(items) {
+    const map = new Map();
+    for (const item of items || []) {
+      if (!/^\d{4}$/.test(String(item.tail || '')) || item.balance == null) continue;
+      const prev = map.get(item.tail);
+      if (!prev || (item.received || 0) >= (prev.received || 0)) {
+        map.set(item.tail, { tail: item.tail, balance: item.balance, received: item.received || 0 });
+      }
+    }
+    const cards = [...map.values()].sort((a, b) => a.tail.localeCompare(b.tail));
+    const totalBalance = cards.reduce((acc, c) => acc + c.balance, 0);
+    return { cards, totalBalance, hasBalance: cards.length > 0 };
+  }
+
+  function goalSummary({ mode = 'net', target = 5000, title = '攒钱小目标', entries = [], cycleStart = '', cycleEnd = '', latestBalance = null, earnedGross = 0 } = {}) {
+    const safeMode = ['net', 'balance', 'earned'].includes(mode) ? mode : 'net';
+    const goalTarget = Math.max(1, Number(target) || 5000);
+    let saved = null;
+    let ready = true;
+    let modeLabel = '银行净攒';
+    let hint = '按本期/本月银行收入减实际消费';
+    if (safeMode === 'net') {
+      if (cycleStart && cycleEnd && entries.length) {
+        const stats = summarize(range(entries, cycleStart, cycleEnd));
+        saved = (stats.income - stats.netSpent) / 100;
+      } else if (entries.length) {
+        const stats = summarize(entries);
+        saved = (stats.income - stats.netSpent) / 100;
+      } else {
+        ready = false;
+      }
+    } else if (safeMode === 'balance') {
+      modeLabel = '卡余额';
+      hint = '按最近含余额银行通知';
+      if (latestBalance != null) saved = latestBalance / 100;
+      else ready = false;
+    } else {
+      modeLabel = '考勤应发';
+      hint = '按当前周期考勤应发工资';
+      saved = Number(earnedGross) || 0;
+    }
+    const pct = ready && saved != null ? Math.min(100, Math.max(0, (saved / goalTarget) * 100)) : 0;
+    const rawPct = ready && saved != null ? Math.round((saved / goalTarget) * 1000) / 10 : 0;
+    const defaultTitle = safeMode === 'balance' ? '银行卡余额目标' : safeMode === 'earned' ? '本期应发目标' : '净储蓄目标';
+    return {
+      mode: safeMode,
+      modeLabel,
+      hint,
+      title: !title || title === '攒钱小目标' ? defaultTitle : title,
+      saved,
+      target: goalTarget,
+      pct,
+      rawPct,
+      ready
+    };
+  }
+
+  function proactiveAlerts({ entries = [], settings = {}, largeLimit = defaultLarge, nowMs = Date.now(), workInfo = null } = {}) {
+    if (settings.proactivePetEnabled === false) return [];
+    const alerts = [];
+    const fmt = cents => '¥' + (Math.abs(cents) / 100).toFixed(cents % 100 === 0 ? 0 : 2);
+    const todayKey = localTime(nowMs).slice(0, 10);
+    const monthStart = todayKey.slice(0, 8) + '01';
+    const monthStats = summarize(range(entries, monthStart, todayKey));
+    const report = budgetReport(monthStats, settings);
+
+    if (report.total?.level === 'over') {
+      alerts.push({ kind: 'budget-over', level: 'danger', target: 'budget',
+        text: `本月总预算已超支 ${fmt(report.total.remaining)}，悠着点花呀` });
+    }
+    for (const c of report.categories) {
+      if (c.level === 'over') {
+        alerts.push({ kind: 'cat-over', level: 'danger', target: 'budget',
+          text: `「${c.label}」超预算 ${fmt(c.remaining)}（${Math.round(c.pct)}%）` });
+      }
+    }
+    if (report.total?.level === 'warn') {
+      alerts.push({ kind: 'budget-warn', level: 'warn', target: 'budget',
+        text: `本月预算已用 ${Math.round(report.total.pct)}%，剩 ${fmt(report.total.remaining)}` });
+    }
+    for (const c of report.categories) {
+      if (c.level === 'warn') {
+        alerts.push({ kind: 'cat-warn', level: 'warn', target: 'budget',
+          text: `「${c.label}」预算已用 ${Math.round(c.pct)}%，剩 ${fmt(c.remaining)}` });
+      }
+    }
+
+    const todayItems = range(entries, todayKey);
+    const largeToday = todayItems.filter(item => largePurchase(item, largeLimit));
+    if (largeToday.length) {
+      const top = largeToday.reduce((a, b) => b.amount > a.amount ? b : a);
+      alerts.push({ kind: 'large', level: 'warn', target: 'ledger',
+        text: `今日有${largeToday.length > 1 ? largeToday.length + ' 笔大额' : '笔大额'}消费（最高 ${fmt(top.amount)}），记得核对` });
+    }
+
+    const payday = Number(settings.payday);
+    if (payday >= 1 && payday <= 28) {
+      const [y, m, d] = todayKey.split('-').map(Number);
+      let diff = payday - d;
+      if (diff < 0) {
+        const nextMonthDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
+        diff = nextMonthDays - d + payday;
+      }
+      if (diff === 0) {
+        alerts.push({ kind: 'payday', level: 'good', target: 'payroll',
+          text: '今天发薪日 🎉 记得去收入簿核对工资到账呀' });
+      } else if (diff >= 1 && diff <= 3) {
+        alerts.push({ kind: 'payday-soon', level: 'good', target: 'payroll',
+          text: `还有 ${diff} 天发薪日，再坚持一下 ✨` });
+      }
+    }
+
+    if (workInfo?.hasPunch && workInfo.minsLeft > 0 && workInfo.minsLeft <= 30) {
+      alerts.push({ kind: 'offwork', level: 'good', target: 'punch',
+        text: `距下班只剩 ${Math.ceil(workInfo.minsLeft)} 分钟，准备收拾啦 ✨` });
+    }
+
+    const open = monthStats.counts.pending + monthStats.counts.unknown + monthStats.provisionalCount;
+    if (open > 0) {
+      alerts.push({ kind: 'pending', level: 'info', target: 'ledger',
+        text: `本月有 ${open} 笔流水待分类/待确认，点我去账本` });
+    }
+
+    return alerts.slice(0, 5);
+  }
+
   return { labels, purchases, subcategories, display, allowed, isPurchaseCode, localTime, dateOf, outgoing,
-    options, suggest, classify, summarize, range, merchantKey, applyRules, defaultLarge, largePurchase, channelOf, petSummary, petText };
+    options, suggest, classify, summarize, range, merchantKey, applyRules, defaultLarge, largePurchase,
+    channelOf, petSummary, petText, budgetReport, monthlyTrend, cardOverview, goalSummary, proactiveAlerts };
 })();
 
 if (typeof module !== 'undefined') module.exports = Money;

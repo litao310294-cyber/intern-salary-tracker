@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#086b56">
+  <meta name="referrer" content="no-referrer">
+  <title>自动记账绑定教程 · 薪动账本</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <script defer src="/account/guide.js"></script>
+  <style>
+    :root {
+      --bg: #f3f7f5;
+      --card: #ffffff;
+      --ink: #12211c;
+      --muted: #526860;
+      --brand: #086b56;
+      --brand-soft: #e3f4ee;
+      --line: #d6e4de;
+      --warn-bg: #fff8e6;
+      --warn-line: #f0cf7d;
+      --warn-ink: #6a4c00;
+      --radius: 18px;
+    }
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      padding: 0 14px 48px;
+    }
+    .wrap { max-width: 760px; margin: 0 auto; }
+    header {
+      padding: 18px 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 9px; font-weight: 700; font-size: 16px; color: var(--brand); text-decoration: none; }
+    .brand b {
+      width: 28px; height: 28px; border-radius: 9px;
+      background: var(--brand); color: #fff;
+      display: inline-grid; place-items: center; font-size: 15px;
+    }
+    .nav-link {
+      font-size: 14px; font-weight: 600; color: var(--brand);
+      background: #fff; border: 1px solid var(--line);
+      padding: 7px 14px; border-radius: 999px; text-decoration: none;
+    }
+    .hero {
+      background: linear-gradient(135deg, #086b56 0%, #0d8d71 100%);
+      color: #fff;
+      border-radius: 22px;
+      padding: 24px 20px;
+      margin-bottom: 14px;
+      box-shadow: 0 12px 28px rgba(8, 107, 86, 0.16);
+    }
+    .hero small {
+      display: inline-block;
+      background: rgba(255,255,255,0.18);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      margin-bottom: 10px;
+    }
+    .hero h1 { margin: 0 0 8px; font-size: 24px; line-height: 1.3; }
+    .hero p { margin: 0; opacity: 0.92; font-size: 14px; }
+    .pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .pill-card {
+      background: var(--card); border: 1px solid var(--line);
+      border-radius: 14px; padding: 12px 10px; text-align: center;
+    }
+    .pill-card strong { display: block; font-size: 14px; color: var(--brand); margin-bottom: 2px; }
+    .pill-card span { font-size: 12px; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px 16px;
+      margin-bottom: 14px;
+    }
+    .panel h2 { margin: 0 0 10px; font-size: 17px; }
+    .panel p { margin: 6px 0; font-size: 14px; color: var(--muted); }
+    .callout {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-line);
+      color: var(--warn-ink);
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 13px;
+      margin: 12px 0;
+    }
+    .callout strong { color: #4f3800; }
+    .steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 12px; }
+    .step {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 13px 14px;
+      background: #fafdfc;
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 10px;
+      align-items: start;
+    }
+    .num {
+      width: 28px; height: 28px; border-radius: 50%;
+      background: var(--brand-soft); color: var(--brand);
+      display: grid; place-items: center;
+      font-weight: 700; font-size: 14px;
+    }
+    .step h3 { margin: 2px 0 4px; font-size: 15px; color: var(--ink); }
+    .step p { margin: 0; font-size: 13.5px; color: var(--muted); }
+    .copy-box {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      background: #fff; border: 1px dashed #8bbdaf;
+      border-radius: 10px; padding: 8px 10px; margin-top: 8px;
+    }
+    .copy-box code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; word-break: break-all; color: var(--ink); }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      border-radius: 10px; padding: 8px 13px; font-size: 13px; font-weight: 600;
+      cursor: pointer; text-decoration: none; border: 1px solid var(--line);
+      background: #fff; color: var(--ink); white-space: nowrap;
+    }
+    .btn.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .btn.sm { padding: 5px 10px; font-size: 12px; }
+    .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .mock-rule {
+      margin-top: 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      padding: 10px 12px;
+      font-size: 13px;
+    }
+    .mock-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px solid #edf3f0;
+    }
+    .mock-row:last-child { border-bottom: 0; }
+    .mock-row span { color: var(--muted); }
+    .mock-row strong { color: var(--brand); text-align: right; word-break: break-all; }
+    details {
+      border-top: 1px solid #edf3f0;
+      padding: 10px 0 2px;
+      margin-top: 8px;
+    }
+    details:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+    summary {
+      cursor: pointer; font-weight: 600; font-size: 14.5px; color: var(--ink);
+      list-style: none; display: flex; justify-content: space-between; align-items: center;
+    }
+    summary::after { content: "＋"; color: var(--brand); font-size: 16px; }
+    details[open] summary::after { content: "－"; }
+    details p { margin: 8px 0 4px; font-size: 13.5px; }
+    .cta {
+      text-align: center;
+      padding: 20px 16px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+    }
+    .cta h2 { margin: 0 0 6px; font-size: 18px; }
+    .cta p { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+    .toast {
+      position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+      background: #12211c; color: #fff; padding: 9px 16px;
+      border-radius: 999px; font-size: 13px; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+      z-index: 99;
+    }
+    @media (max-width: 520px) {
+      .pills { grid-template-columns: 1fr; }
+      .hero h1 { font-size: 21px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="/account"><b>¥</b>薪动账本</a>
+      <a class="nav-link" href="/account#mail">进入我的邮箱设置</a>
+    </header>
+
+    <section class="hero">
+      <small>免登录可分享 · 约 1 分钟配完</small>
+      <h1>把招行交易通知自动接进账本</h1>
+      <p>不需要改招行预留邮箱、不需要交 QQ 密码或授权码，只在原有邮箱加一条「自动转发规则」即可永久自动看账。</p>
+    </section>
+
+    <div class="pills">
+      <div class="pill-card"><strong>零授权码</strong><span>不把邮箱密码交给任何人</span></div>
+      <div class="pill-card"><strong>不改招行</strong><span>原 QQ / 163 / Gmail 直接转</span></div>
+      <div class="pill-card"><strong>隐私隔离</strong><span>仅匹配 95555，解析即丢原文</span></div>
+    </div>
+
+    <section class="panel">
+      <h2>推荐路线：QQ 邮箱自动转发（4 步）</h2>
+      <div class="callout">
+        <strong>手机用户必看：</strong>手机 QQ 邮箱 App 通常没有「收信规则」入口！请用手机浏览器打开 <strong>mail.qq.com</strong>，点浏览器菜单切换为 <strong>「桌面版 / 电脑版网站」</strong> 后操作（或直接在电脑上操作，10 秒搞定）。
+      </div>
+
+      <ol class="steps">
+        <li class="step">
+          <div class="num">1</div>
+          <div>
+            <h3>拿到你的专属收信邮箱</h3>
+            <p>登录薪动账本，打开「我的账号 → 邮箱同步」，复制属于你的 <code>u-xxxx@crestkit.cn</code> 地址，并顺手复制下方招行官方发件地址：</p>
+            <div class="copy-box">
+              <code>95555@message.cmbchina.com</code>
+              <button class="btn sm" type="button" data-copy="95555@message.cmbchina.com">复制</button>
+            </div>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num">2</div>
+          <div>
+            <h3>打开 QQ 邮箱网页版 → 设置 → 收信规则</h3>
+            <p>登录后依次进入：顶部 <strong>设置</strong> → <strong>收信规则</strong> → <strong>创建收信规则</strong>。</p>
+            <div class="btns">
+              <a class="btn primary sm" href="https://mail.qq.com/" target="_blank" rel="noopener noreferrer">一键打开 QQ 邮箱</a>
+            </div>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num">3</div>
+          <div>
+            <h3>照着这 2 行填好规则并保存</h3>
+            <div class="mock-rule">
+              <div class="mock-row"><span>匹配条件：发件人包含</span><strong>95555@message.cmbchina.com</strong></div>
+              <div class="mock-row"><span>执行操作：自动转发到</span><strong>你的 u-xxxx@crestkit.cn</strong></div>
+            </div>
+            <p style="margin-top:6px;">提示：只转发招行这一个发件地址，你的其他私人邮件完全不会离开你自己的邮箱。</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num">4</div>
+          <div>
+            <h3>回到我们页面，点一下确认链接</h3>
+            <p>保存规则后 QQ 会发一封「确认自动转发」邮件。切回薪动账本的 <strong>/account#mail</strong>，顶部会自动弹出 <strong>「收到转发确认邮件！」</strong>，点 <strong>「一键打开确认链接」</strong> 完成验证，再点「已确认，清除」即可永久自动记账！</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2>其他邮箱怎么设置转发？</h2>
+      <details>
+        <summary>网易 163 / 126 邮箱</summary>
+        <p>用浏览器打开网页版 → <strong>设置 → 来信分类</strong>（或收信规则）→ 新建规则：发件人包含 <code>95555@message.cmbchina.com</code> → 自动转发到你的专属邮箱。确认邮件同样会自动出现在 <code>/account#mail</code> 顶部。</p>
+        <div class="btns"><a class="btn sm" href="https://mail.163.com/" target="_blank" rel="noopener noreferrer">打开 163 邮箱</a></div>
+      </details>
+      <details>
+        <summary>Gmail</summary>
+        <p>打开 Gmail 设置 → <strong>转发和 POP/IMAP → 添加转发地址</strong>，填入你的专属邮箱（验证邮件会出现在 <code>/account#mail</code> 顶部）。验证通过后，再在「过滤器和屏蔽的地址」里按 <code>from:95555@message.cmbchina.com</code> 仅转发招行通知。</p>
+        <div class="btns"><a class="btn sm" href="https://mail.google.com/mail/u/0/#settings/fwdandpop" target="_blank" rel="noopener noreferrer">打开 Gmail 转发设置</a></div>
+      </details>
+      <details>
+        <summary>Outlook / iCloud / 新浪 / 阿里邮箱</summary>
+        <p>同样在网页版设置「收件箱规则 / 自动转发」，只匹配发件人 <code>95555@message.cmbchina.com</code> 转发到你的 <code>u-xxxx@crestkit.cn</code>，系统会自动兼容正文转发、引用符号和 <code>.eml</code> 附件格式。</p>
+      </details>
+    </section>
+
+    <section class="panel">
+      <h2>招行一卡通还没开邮件通知？</h2>
+      <ol class="steps">
+        <li class="step">
+          <div class="num">A</div>
+          <div>
+            <h3>打开招商银行 App 搜「账务变动通知」</h3>
+            <p>选中你平时消费的 <strong>一卡通（储蓄卡）</strong>，注意不是信用卡（信用卡请在掌上生活里查看）。</p>
+          </div>
+        </li>
+        <li class="step">
+          <div class="num">B</div>
+          <div>
+            <h3>开启 Email 通知（起点建议设为 0 元）</h3>
+            <p>如果已经绑定了你自己的 QQ/163 邮箱，<strong>直接保留原邮箱</strong>，按上面转发规则即可；如果能直接改地址，也可以直接填你的 <code>u-xxxx@crestkit.cn</code>。</p>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <section class="panel">
+      <h2>常见问题</h2>
+      <details>
+        <summary>为什么发件人是 95555@message.cmbchina.com？</summary>
+        <p><code>95555</code> 是招商银行官方客服号，<code>95555@message.cmbchina.com</code> 是招行发送一卡通账务变动邮件的官方地址。</p>
+      </details>
+      <details>
+        <summary>以前绑过 QQ IMAP，再开自动转发会重复记账吗？</summary>
+        <p>不会。系统内置了跨来源交易指纹去重（按类型、卡尾号、日期、时间与金额核对），同一笔消费收到两遍也只入账 1 次。</p>
+      </details>
+      <details>
+        <summary>注册时给的「恢复码」有什么用？</summary>
+        <p>目前暂不支持短信找回密码。忘记密码时必须用那串一次性恢复码重置，请务必保存在手机备忘录或密码管理器里。</p>
+      </details>
+    </section>
+
+    <section class="cta">
+      <h2>准备好了吗？</h2>
+      <p>回到你的账号页面复制专属邮箱，1 分钟开启自动看账。</p>
+      <a class="btn primary" href="/account#mail">去复制我的专属邮箱</a>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+</body>
+</html>

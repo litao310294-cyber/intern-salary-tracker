@@ -33,6 +33,16 @@
       goalEnabled: true,
       goalTitle: '攒钱小目标',
       goalTarget: 5000,
+      goalMode: 'net',
+      payMode: 'daily',
+      monthlyWage: 0,
+      sessionPresets: [
+        { id: 'p1', label: '单节课', amount: 40 },
+        { id: 'p2', label: '连堂课', amount: 80 }
+      ],
+      monthlyBudget: 0,
+      categoryBudgets: {},
+      proactivePetEnabled: true,
       skin: 'deepseek',
       showSpeechBubble: true,
       petWalkEnabled: true,
@@ -294,6 +304,20 @@
     btnPunchFullDay: document.getElementById('btnPunchFullDay'),
     fullWageBtnText: document.getElementById('fullWageBtnText'),
     btnClearPunchOnly: document.getElementById('btnClearPunchOnly'),
+    dailyPunchWrap: document.getElementById('dailyPunchWrap'),
+    sessionPunchWrap: document.getElementById('sessionPunchWrap'),
+    monthlyPunchWrap: document.getElementById('monthlyPunchWrap'),
+    sessionButtonsGrid: document.getElementById('sessionButtonsGrid'),
+    sessionChipsList: document.getElementById('sessionChipsList'),
+    btnClearSessionsOnly: document.getElementById('btnClearSessionsOnly'),
+    punchBlockTitle: document.getElementById('punchBlockTitle'),
+    monthlyBoxTitle: document.getElementById('monthlyBoxTitle'),
+    setPayMode: document.getElementById('setPayMode'),
+    setMonthlyWage: document.getElementById('setMonthlyWage'),
+    setDailyWrap: document.getElementById('setDailyWrap'),
+    setSessionWrap: document.getElementById('setSessionWrap'),
+    setMonthlyWrap: document.getElementById('setMonthlyWrap'),
+    setSessionPresets: document.getElementById('setSessionPresets'),
 
 
     btnSignPlus: document.getElementById('btnSignPlus'),
@@ -323,12 +347,16 @@
     goalModal: document.getElementById('goalModal'),
     goalForm: document.getElementById('goalForm'),
     goalEnableCheck: document.getElementById('goalEnableCheck'),
+    goalModeSelect: document.getElementById('goalModeSelect'),
     goalTitleInput: document.getElementById('goalTitleInput'),
     goalTargetInput: document.getElementById('goalTargetInput'),
 
     // 新手引导弹窗
     onboardingModal: document.getElementById('onboardingModal'),
     onboardingForm: document.getElementById('onboardingForm'),
+    obPayMode: document.getElementById('obPayMode'),
+    obWageLabel: document.getElementById('obWageLabel'),
+    obWageHint: document.getElementById('obWageHint'),
     obFullWage: document.getElementById('obFullWage'),
     obWorkStart: document.getElementById('obWorkStart'),
     obWorkEnd: document.getElementById('obWorkEnd'),
@@ -365,6 +393,7 @@
     skinThemeGrid: document.getElementById('skinThemeGrid'),
     skinWalkToggle: document.getElementById('skinWalkToggle'),
     skinBubbleToggle: document.getElementById('skinBubbleToggle'),
+    skinProactiveToggle: document.getElementById('skinProactiveToggle'),
     quoteSleepInput: document.getElementById('quoteSleepInput'),
     quoteWorkInput: document.getElementById('quoteWorkInput'),
     quoteRichInput: document.getElementById('quoteRichInput'),
@@ -510,6 +539,7 @@
       pm: Boolean(r.pm),
       amTime: r.amTime || '',
       pmTime: r.pmTime || '',
+      sessions: Array.isArray(r.sessions) ? r.sessions : [],
       breakfast: Number(r.breakfast) || 0,
       lunch: Number(r.lunch) || 0,
       dinner: Number(r.dinner) || 0,
@@ -528,6 +558,7 @@
     return (
       !rec.am &&
       !rec.pm &&
+      !(Array.isArray(rec.sessions) && rec.sessions.length > 0) &&
       !rec.breakfast &&
       !rec.lunch &&
       !rec.dinner &&
@@ -537,19 +568,35 @@
     );
   }
 
+  function getSessionPresets() {
+    const raw = state.settings.sessionPresets;
+    return Array.isArray(raw) && raw.length ? raw : [{ id: 'p1', label: '单节课', amount: 40 }, { id: 'p2', label: '连堂课', amount: 80 }];
+  }
+
   function calcDayMetrics(rec) {
+    const payMode = state.settings.payMode || 'daily';
     const { halfDayWage, fullDayWage } = state.settings;
     let units = 0;
     let attendanceWage = 0;
-    if (rec.am && rec.pm) {
-      units = 1;
-      attendanceWage = fullDayWage;
-    } else if (rec.am || rec.pm) {
-      units = 0.5;
-      attendanceWage = halfDayWage;
+    const sessList = Array.isArray(rec.sessions) ? rec.sessions : [];
+    const sessionCount = sessList.length;
+    if (payMode === 'per_session') {
+      attendanceWage = sessList.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
+      units = sessionCount;
+    } else if (payMode === 'monthly') {
+      attendanceWage = 0;
+      units = 0;
+    } else {
+      if (rec.am && rec.pm) {
+        units = 1;
+        attendanceWage = fullDayWage;
+      } else if (rec.am || rec.pm) {
+        units = 0.5;
+        attendanceWage = halfDayWage;
+      }
     }
     const extra = Number(rec.extraAmount) || 0;
-    return { units, attendanceWage, extra, grossPay: attendanceWage + extra };
+    return { units, sessionCount, attendanceWage, extra, grossPay: attendanceWage + extra };
   }
 
   function legacyCost(rec) {
@@ -569,9 +616,11 @@
   }
 
   function calcRangeSummary(daysArray) {
+    const payMode = state.settings.payMode || 'daily';
     let fullDays = 0;
     let singleHalfCount = 0;
     let totalUnits = 0;
+    let sessionCount = 0;
     let attendanceDaysCount = 0;
     let totalAttendanceWage = 0;
     let totalExtra = 0;
@@ -582,7 +631,10 @@
       const rec = getDayRecord(key);
       const m = calcDayMetrics(rec);
 
-      if (rec.am && rec.pm) {
+      if (payMode === 'per_session') {
+        if (m.sessionCount > 0) attendanceDaysCount++;
+        sessionCount += m.sessionCount;
+      } else if (rec.am && rec.pm) {
         fullDays++;
         attendanceDaysCount++;
       } else if (rec.am || rec.pm) {
@@ -595,14 +647,23 @@
       totalExtra += m.extra;
     }
 
-    const totalGrossPay = totalAttendanceWage + totalExtra;
+    const baseWage = payMode === 'monthly' ? (Number(state.settings.monthlyWage) || 0) : totalAttendanceWage;
+    for(const d of daysArray){
+      const k=formatDateKey(d);
+      totalExtra+=(state.settings.bookAdjustments?.[k]||0)/100;
+      if(payMode!=='per_session'){
+        for(const entry of state.records[k]?.sessions||[]) totalExtra+=Number(entry.amount)||0;
+      }
+    }
+    const totalGrossPay = baseWage + totalExtra;
 
     return {
       fullDays,
       singleHalfCount,
       totalUnits,
+      sessionCount,
       attendanceDaysCount,
-      totalAttendanceWage,
+      totalAttendanceWage: baseWage,
       totalExtra,
       totalGrossPay
     };
@@ -647,6 +708,27 @@
     let statusText = '';
     let statusCls = 'live-status-badge';
 
+    const payMode = s.payMode || 'daily';
+    if (payMode === 'per_session') {
+      const m = calcDayMetrics(todayRec);
+      earnedNow = m.grossPay;
+      targetWage = m.grossPay || 1;
+      els.liveStatusBadge.className = 'live-status-badge';
+      els.liveStatusBadge.textContent = m.sessionCount ? `🎯 今日已记 ${m.sessionCount} 次` : '🎯 按次计薪 · 等待记次';
+      els.liveEarnedCounter.textContent = state.privacyMode ? '¥***.***' : `¥${m.grossPay.toFixed(2)}`;
+      els.liveRateHint.textContent = `（${getSessionPresets().map(p => `${p.label}¥${p.amount}`).join(' / ')}）`;
+      els.breakevenPill.className = 'breakeven-pill';
+      els.breakevenPill.textContent = '可重复点击右侧档位按钮';
+    } else if (payMode === 'monthly') {
+      earnedNow = Number(s.monthlyWage) || 0;
+      targetWage = earnedNow || 1;
+      els.liveStatusBadge.className = 'live-status-badge idle';
+      els.liveStatusBadge.textContent = '💼 固定月薪 · 免打卡';
+      els.liveEarnedCounter.textContent = state.privacyMode ? '¥***' : `¥${fmtNumRaw(earnedNow)}`;
+      els.liveRateHint.textContent = '（每月固定工资）';
+      els.breakevenPill.className = 'breakeven-pill';
+      els.breakevenPill.textContent = `每月 ${s.payday || 5} 日发薪`;
+    } else {
     if (state.demoTickerActive) {
       const demoTarget = hasPunch ? targetWage : s.fullDayWage;
       const baseStart = Math.max(0, demoTarget - 4.5);
@@ -709,6 +791,7 @@
       els.breakevenPill.className = 'breakeven-pill' + (progress >= 100 ? ' achieved' : '');
       els.breakevenPill.textContent = '本班次 ' + progress.toFixed(1) + '% · 应计 ' + fmtMoney(targetWage);
     }
+    }
 
     // 同步伴生人偶动作与头顶气泡台词（优先自定义上传图 -> 其次 7 位 AI 娘 spritesheet.png）
     const activeSkin = normalizeSkinKey(s.skin);
@@ -738,36 +821,61 @@
       }
     }
 
+    let activeAlertTarget = '';
     if (state.privacyMode || s.showSpeechBubble === false) {
       els.tickerSpeechBubble.classList.add('hidden');
     } else if (Date.now() < spriteInteractUntilMs && spriteInteractQuote) {
       els.tickerSpeechBubble.textContent = spriteInteractQuote;
       els.tickerSpeechBubble.classList.remove('hidden');
+      activeAlertTarget = 'ledger';
     } else {
-      const qTxt = resolveSpeechQuote(activeSkin, mascotPhase);
-      if (qTxt) {
-        els.tickerSpeechBubble.textContent = `💬 ${qTxt}`;
+      const alerts = (!state.demoTickerActive && typeof Bank !== 'undefined')
+        ? Money.proactiveAlerts({
+            entries: Bank.snapshot.entries || [],
+            settings: s,
+            largeLimit: Bank.largeLimit(),
+            workInfo: { hasPunch, minsLeft: nowSec < endSec ? (endSec - nowSec) / 60 : 0 }
+          })
+        : [];
+      if (alerts.length) {
+        activeAlertTarget = alerts[0].target;
+        els.tickerSpeechBubble.textContent = `🔔 ${alerts[0].text}`;
         els.tickerSpeechBubble.classList.remove('hidden');
       } else {
-        els.tickerSpeechBubble.classList.add('hidden');
+        const qTxt = resolveSpeechQuote(activeSkin, mascotPhase);
+        if (qTxt) {
+          els.tickerSpeechBubble.textContent = `💬 ${qTxt}`;
+          els.tickerSpeechBubble.classList.remove('hidden');
+        } else {
+          els.tickerSpeechBubble.classList.add('hidden');
+        }
       }
     }
+    els.tickerSpeechBubble.dataset.target = activeAlertTarget;
 
-    // 更新攒钱小目标进度
+    // 更新攒钱小目标进度（支持 净攒 / 卡余额 / 考勤应发 三口径）
     if (!s.goalEnabled) {
       els.goalBox.classList.add('hidden');
     } else {
       els.goalBox.classList.remove('hidden');
-      const balance = Bank.latestBalance()?.balance;
-      const allNet = (balance ?? 0) / 100;
-      const target = Math.max(1, Number(s.goalTarget) || 5000);
-      const pct = Math.min(100, Math.max(0, (allNet / target) * 100));
-      els.goalTitleText.textContent = !s.goalTitle || s.goalTitle === '攒钱小目标' ? '银行卡余额目标' : s.goalTitle;
-      els.goalBox.title = '按最近一封含余额的银行通知显示目标进度';
-      els.goalSavedAmount.textContent = balance == null ? '待同步' : fmtMoney(allNet);
-      els.goalTargetAmount.textContent = fmtMoney(target);
-      els.goalPercentText.textContent = state.privacyMode || balance == null ? '—' : pct.toFixed(1) + '%';
-      els.goalProgressFill.style.width = (state.privacyMode ? 0 : pct) + '%';
+      const curCycle = state.cycleAnchor ? getCycleRange(state.cycleAnchor, s.cycleStartDay) : null;
+      const curSummary = curCycle ? calcRangeSummary(curCycle.days) : { totalGrossPay: 0 };
+      const g = Money.goalSummary({
+        mode: s.goalMode || 'net',
+        target: s.goalTarget,
+        title: s.goalTitle,
+        entries: typeof Bank !== 'undefined' ? (Bank.snapshot.entries || []) : [],
+        cycleStart: curCycle?.startKey || '',
+        cycleEnd: curCycle?.endKey || '',
+        latestBalance: typeof Bank !== 'undefined' ? (Bank.latestBalance()?.balance ?? null) : null,
+        earnedGross: curSummary.totalGrossPay
+      });
+      els.goalTitleText.textContent = g.title;
+      els.goalBox.title = `${g.modeLabel} · ${g.hint}`;
+      els.goalSavedAmount.textContent = !g.ready || g.saved == null ? '待同步' : fmtMoney(g.saved);
+      els.goalTargetAmount.textContent = fmtMoney(g.target);
+      els.goalPercentText.textContent = state.privacyMode || !g.ready ? '—' : g.pct.toFixed(1) + '%';
+      els.goalProgressFill.style.width = (state.privacyMode ? 0 : g.pct) + '%';
     }
   }
 
@@ -775,9 +883,14 @@
     const s = state.settings;
     const endRuleDesc = s.cycleStartDay <= 1 ? '月末' : `次月${s.cycleStartDay - 1}日`;
 
+    const payMode = s.payMode || 'daily';
     els.topDailyWageText.textContent = state.privacyMode
-      ? '¥***/天'
-      : `¥${fmtNumRaw(s.fullDayWage)}/天（半天¥${fmtNumRaw(s.halfDayWage)}）`;
+      ? (payMode === 'monthly' ? '¥***/月' : payMode === 'per_session' ? '按次计薪' : '¥***/天')
+      : payMode === 'monthly'
+        ? `固定月薪 ¥${fmtNumRaw(s.monthlyWage || 0)}/月`
+        : payMode === 'per_session'
+          ? `按次计薪 · ${getSessionPresets().map(p => `${p.label}¥${p.amount}`).join('/')}`
+          : `¥${fmtNumRaw(s.fullDayWage)}/天（半天¥${fmtNumRaw(s.halfDayWage)}）`;
     els.topWorkHoursText.textContent = `${s.workStartTime}-${s.workEndTime}`;
 
     els.ruleSummaryText.textContent = '计薪周期 · 每月' + s.cycleStartDay + '日 — ' + endRuleDesc + ' · 每月' + s.payday + '日发工资';
@@ -816,9 +929,23 @@
     else if (diffDays === 0) paydayCountdown = '🎉 今天发薪';
     else paydayCountdown = '已过发薪日';
 
-    els.kpiPunchedDaysCount.textContent = `${summary.attendanceDaysCount} 个出勤日`;
-    els.kpiTotalDays.textContent = fmtNumRaw(summary.totalUnits);
-    els.kpiDaysBreakdown.textContent = `全天 ${summary.fullDays} 天 · 单半天 ${summary.singleHalfCount} 次`;
+    const payModeKpi = s.payMode || 'daily';
+    if (payModeKpi === 'per_session') {
+      els.kpiPunchedDaysCount.textContent = `${summary.attendanceDaysCount} 天有记录`;
+      els.kpiTotalDays.textContent = String(summary.sessionCount);
+      els.kpiTotalDays.nextElementSibling.textContent = '次';
+      els.kpiDaysBreakdown.textContent = `按次档位：${getSessionPresets().map(p => p.label + '¥' + p.amount).join(' / ')}`;
+    } else if (payModeKpi === 'monthly') {
+      els.kpiPunchedDaysCount.textContent = '固定月薪';
+      els.kpiTotalDays.textContent = '—';
+      els.kpiTotalDays.nextElementSibling.textContent = '';
+      els.kpiDaysBreakdown.textContent = '无需每日打卡 · 请假折算可在收入簿登记';
+    } else {
+      els.kpiPunchedDaysCount.textContent = `${summary.attendanceDaysCount} 个出勤日`;
+      els.kpiTotalDays.textContent = fmtNumRaw(summary.totalUnits);
+      els.kpiTotalDays.nextElementSibling.textContent = '天';
+      els.kpiDaysBreakdown.textContent = `全天 ${summary.fullDays} 天 · 单半天 ${summary.singleHalfCount} 次`;
+    }
 
     els.kpiPaydayTitle.textContent = `💰 ${s.payday}号会发工资（应发）`;
     els.kpiPaydayDateBadge.textContent = `${paydayDate.getMonth() + 1}月${paydayDate.getDate()}日发薪`;
@@ -897,7 +1024,9 @@
         }
       }
       if (rec) {
-        if (rec.am && rec.pm) {
+        if ((state.settings.payMode || 'daily') === 'per_session' && metrics.sessionCount > 0) {
+          midItems.push(`<div class="att-pill att-full">✓ ${metrics.sessionCount}次 ¥${fmtNum(metrics.attendanceWage)}</div>`);
+        } else if (rec.am && rec.pm) {
           midItems.push(`<div class="att-pill att-full">✓ 全天 ¥${fmtNum(metrics.attendanceWage)}</div>`);
         } else if (rec.am) {
           midItems.push(`<div class="att-pill att-am">☀️ 上午 ¥${fmtNum(metrics.attendanceWage)}</div>`);
@@ -961,20 +1090,48 @@
     const metrics = calcDayMetrics(rec);
     const s = state.settings;
 
-    els.amWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
-    els.pmWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
-    els.fullWageBtnText.textContent = `¥${fmtNum(s.fullDayWage)}`;
-
-    els.btnPunchAM.classList.toggle('active', rec.am);
-    els.btnPunchPM.classList.toggle('active', rec.pm);
-    els.amStatusText.textContent = rec.am
-      ? `✓ 已打卡${rec.amTime ? ' · ' + rec.amTime : ''}`
-      : '点击打上午卡';
-    els.pmStatusText.textContent = rec.pm
-      ? `✓ 已打卡${rec.pmTime ? ' · ' + rec.pmTime : ''}`
-      : '点击打下午卡';
-
-    els.dayWagePreview.textContent = `当日考勤：${fmtMoney(metrics.attendanceWage)}`;
+    const payMode = s.payMode || 'daily';
+    if (els.dailyPunchWrap) els.dailyPunchWrap.hidden = payMode !== 'daily';
+    if (els.sessionPunchWrap) els.sessionPunchWrap.hidden = payMode !== 'per_session';
+    if (els.monthlyPunchWrap) els.monthlyPunchWrap.hidden = payMode !== 'monthly';
+    if (payMode === 'per_session') {
+      if (els.punchBlockTitle) els.punchBlockTitle.textContent = '🕒 按次记薪（可重复点击）';
+      const presets = getSessionPresets();
+      const sessList = Array.isArray(rec.sessions) ? rec.sessions : [];
+      const counts = new Map();
+      for (const item of sessList) counts.set(item.label + '|' + item.amount, (counts.get(item.label + '|' + item.amount) || 0) + 1);
+      els.sessionButtonsGrid.innerHTML = presets.map((p, idx) => {
+        const c = counts.get(p.label + '|' + p.amount) || 0;
+        return `<button type="button" class="d-sess-btn${c > 0 ? ' has' : ''}" data-add-sess="${idx}">
+          <span class="d-sess-top"><b>${escapeHtml(p.label)}</b><span>${state.privacyMode ? '***' : '+¥' + fmtNumRaw(p.amount)}</span></span>
+          <small>${c > 0 ? `今日已记 ${c} 次 · 再点 +1` : '点击记 1 次'}</small>
+        </button>`;
+      }).join('');
+      els.sessionChipsList.innerHTML = sessList.map(item => `
+        <span class="d-sess-chip">
+          <span>${escapeHtml(item.label)} ${state.privacyMode ? '***' : '¥' + fmtNumRaw(item.amount)}${item.time ? ' · ' + escapeHtml(item.time) : ''}</span>
+          <button type="button" data-rem-sess="${escapeHtml(item.id)}" aria-label="删除">×</button>
+        </span>`).join('');
+      els.dayWagePreview.textContent = `当日按次：${fmtMoney(metrics.attendanceWage)}（${metrics.sessionCount}次）`;
+    } else if (payMode === 'monthly') {
+      if (els.punchBlockTitle) els.punchBlockTitle.textContent = '💼 固定月薪';
+      if (els.monthlyBoxTitle) els.monthlyBoxTitle.textContent = `固定月薪 ${fmtMoney(s.monthlyWage || 0)}/月`;
+      els.dayWagePreview.textContent = '无需打卡';
+    } else {
+      if (els.punchBlockTitle) els.punchBlockTitle.textContent = '🕒 出勤打卡（每半天一次）';
+      els.amWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
+      els.pmWageTag.textContent = `+¥${fmtNum(s.halfDayWage)}`;
+      els.fullWageBtnText.textContent = `¥${fmtNum(s.fullDayWage)}`;
+      els.btnPunchAM.classList.toggle('active', rec.am);
+      els.btnPunchPM.classList.toggle('active', rec.pm);
+      els.amStatusText.textContent = rec.am
+        ? `✓ 已打卡${rec.amTime ? ' · ' + rec.amTime : ''}`
+        : '点击打上午卡';
+      els.pmStatusText.textContent = rec.pm
+        ? `✓ 已打卡${rec.pmTime ? ' · ' + rec.pmTime : ''}`
+        : '点击打下午卡';
+      els.dayWagePreview.textContent = `当日考勤：${fmtMoney(metrics.attendanceWage)}`;
+    }
     const day = Bank.summary(state.selectedDateKey);
     document.getElementById('dayExpenses').textContent = day ? fmtMoney(day.spent / 100) : '—';
     document.getElementById('dayDetails').textContent = day
@@ -1156,6 +1313,7 @@
 
     els.skinWalkToggle.checked = s.petWalkEnabled !== false;
     els.skinBubbleToggle.checked = s.showSpeechBubble !== false;
+    if (els.skinProactiveToggle) els.skinProactiveToggle.checked = s.proactivePetEnabled !== false;
     const cq = s.customQuotes || {};
     els.quoteSleepInput.value = cq.sleep || '';
     els.quoteWorkInput.value = cq.work || '';
@@ -1167,9 +1325,28 @@
     els.skinModal.classList.remove('hidden');
   }
 
+  function syncObModeLabels() {
+    const mode = els.obPayMode?.value || 'daily';
+    if (!els.obWageLabel || !els.obWageHint) return;
+    if (mode === 'monthly') {
+      els.obWageLabel.textContent = '💰 固定月薪（元/月）';
+      els.obWageHint.textContent = '按月自动算薪，无需每天打卡';
+      els.obFullWage.value = state.settings.monthlyWage || 0;
+    } else if (mode === 'per_session') {
+      els.obWageLabel.textContent = '💰 单次/单节课（元）';
+      els.obWageHint.textContent = '保存后预设「记一次 / 记两次」按钮，可在设置里增改';
+      els.obFullWage.value = state.settings.sessionPresets?.[0]?.amount || 40;
+    } else {
+      els.obWageLabel.textContent = '💰 每天工资（元/天）';
+      els.obWageHint.textContent = '半天打卡将自动按一半折算';
+      els.obFullWage.value = state.settings.fullDayWage || 200;
+    }
+  }
+
   function openOnboardingModal() {
     const s = state.settings;
-    els.obFullWage.value = s.fullDayWage;
+    if (els.obPayMode) els.obPayMode.value = ['daily', 'per_session', 'monthly'].includes(s.payMode) ? s.payMode : 'daily';
+    syncObModeLabels();
     els.obWorkStart.value = s.workStartTime || '09:00';
     els.obWorkEnd.value = s.workEndTime || '18:00';
     els.obCycleDay.value = s.cycleStartDay;
@@ -1359,7 +1536,17 @@
     els.btnTickerMascotClick.title = '点击桌宠看今日消费，点击气泡打开今日账本';
     els.btnTickerMascotClick.addEventListener('click', (e) => {
       if (e.target.closest('#tickerSpeechBubble')) {
-        Bank.viewDay(Money.localTime(Date.now()).slice(0, 10));
+        const tgt = els.tickerSpeechBubble.dataset.target;
+        if (tgt === 'budget') {
+          location.hash = 'ledger';
+          setTimeout(() => Bank.openBudgetDialog?.(), 60);
+        } else if (tgt === 'payroll' && window.salaryWorkspace) {
+          location.assign(state.privacyMode ? '/payroll?private=1' : '/payroll');
+        } else if (tgt === 'ledger') {
+          location.hash = 'ledger';
+        } else {
+          Bank.viewDay(Money.localTime(Date.now()).slice(0, 10));
+        }
         return;
       }
       if (e.target.closest('#tickerMascotStage')) {
@@ -1439,6 +1626,7 @@
       await saveSettingsToServer({
         petWalkEnabled: els.skinWalkToggle.checked,
         showSpeechBubble: els.skinBubbleToggle.checked,
+        proactivePetEnabled: els.skinProactiveToggle ? els.skinProactiveToggle.checked : true,
         customQuotes: {
           sleep: els.quoteSleepInput.value.trim(),
           work: els.quoteWorkInput.value.trim(),
@@ -1469,6 +1657,7 @@
     // 攒钱目标设置
     els.btnEditGoal.addEventListener('click', () => {
       els.goalEnableCheck.checked = Boolean(state.settings.goalEnabled);
+      if (els.goalModeSelect) els.goalModeSelect.value = state.settings.goalMode || 'net';
       els.goalTitleInput.value = state.settings.goalTitle || '攒钱小目标';
       els.goalTargetInput.value = state.settings.goalTarget || 5000;
       els.goalModal.classList.remove('hidden');
@@ -1478,6 +1667,7 @@
       e.preventDefault();
       await saveSettingsToServer({
         goalEnabled: els.goalEnableCheck.checked,
+        goalMode: els.goalModeSelect ? els.goalModeSelect.value : 'net',
         goalTitle: els.goalTitleInput.value.trim() || '攒钱小目标',
         goalTarget: Math.max(1, Number(els.goalTargetInput.value) || 5000)
       });
@@ -1485,13 +1675,13 @@
     });
 
     // 首次打开引导向导
+    els.obPayMode?.addEventListener('change', syncObModeLabels);
     els.onboardingForm.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const full = Number(els.obFullWage.value) || 200;
-      await saveSettingsToServer({
-        fullDayWage: full,
-        halfDayWage: Math.round((full / 2) * 100) / 100,
-        autoHalfWage: true,
+      const mode = els.obPayMode?.value || 'daily';
+      const val = Math.max(0, Number(els.obFullWage.value) || 0);
+      const patch = {
+        payMode: mode,
         workStartTime: els.obWorkStart.value || '09:00',
         workEndTime: els.obWorkEnd.value || '18:00',
         cycleStartDay: Math.min(28, Math.max(1, parseInt(els.obCycleDay.value, 10) || 25)),
@@ -1500,7 +1690,22 @@
         goalTarget: Math.max(1, Number(els.obGoalTarget.value) || 5000),
         goalEnabled: true,
         onboardingCompleted: true
-      });
+      };
+      if (mode === 'monthly') {
+        patch.monthlyWage = val;
+      } else if (mode === 'per_session') {
+        const amt = Math.max(1, val || 40);
+        patch.sessionPresets = [
+          { id: 'p1', label: '记一次', amount: amt },
+          { id: 'p2', label: '记两次', amount: Math.round(amt * 200) / 100 }
+        ];
+      } else {
+        const full = val || 200;
+        patch.fullDayWage = full;
+        patch.halfDayWage = Math.round((full / 2) * 100) / 100;
+        patch.autoHalfWage = true;
+      }
+      await saveSettingsToServer(patch);
       els.onboardingModal.classList.add('hidden');
     });
 
@@ -1554,6 +1759,110 @@
       button.addEventListener('click', () => applyPunchChange(rec => changeShift(rec, key)));
     }
 
+    els.sessionButtonsGrid?.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-add-sess]');
+      if (!btn) return;
+      const p = getSessionPresets()[Number(btn.dataset.addSess)];
+      if (!p) return;
+      const dateKey = state.selectedDateKey;
+      const res = await storageRequest('/api/day', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateKey, addSession: { label: p.label, amount: p.amount, time: Money.localTime(Date.now()).slice(11, 16) } })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.record) state.records[dateKey] = data.record;
+        else delete state.records[dateKey];
+        saveLocalMirror();
+        renderAll(false);
+      }
+    });
+
+    els.sessionChipsList?.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-rem-sess]');
+      if (!btn) return;
+      const dateKey = state.selectedDateKey;
+      const res = await storageRequest('/api/day', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateKey, removeSessionId: btn.dataset.remSess })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.record) state.records[dateKey] = data.record;
+        else delete state.records[dateKey];
+        saveLocalMirror();
+        renderAll(false);
+      }
+    });
+
+    els.btnClearSessionsOnly?.addEventListener('click', async () => {
+      const dateKey = state.selectedDateKey;
+      const res = await storageRequest('/api/day', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date: dateKey, clearSessions: true })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.record) state.records[dateKey] = data.record;
+        else delete state.records[dateKey];
+        saveLocalMirror();
+        renderAll(false);
+      }
+    });
+
+    // Desktop AI Agent FAB & Dialog
+    const agentFab = document.getElementById('agentFab');
+    const agentDlg = document.getElementById('agentDialog');
+    const agentMsgs = document.getElementById('dAgentMsgs');
+    const agentForm = document.getElementById('dAgentForm');
+    const agentInput = document.getElementById('dAgentInput');
+    const dAgentHistory = [];
+    let dAgentBusy = false;
+    function renderDAgent() {
+      if (!dAgentHistory.length) {
+        agentMsgs.innerHTML = `<div class="d-agent-empty"><p>直接问我你的考勤、工资、预算和账本：</p>
+          <div class="d-agent-chips">${['本月花了多少钱？', '预算还剩多少？', '本月预计能拿多少工资？', '还有几笔待分类流水？'].map(q =>
+            `<button type="button" data-dq="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}</div></div>`;
+        return;
+      }
+      agentMsgs.innerHTML = dAgentHistory.map(m => `<div class="d-agent-msg ${m.role}"><div>${escapeHtml(m.content)}</div></div>`).join('') +
+        (dAgentBusy ? '<div class="d-agent-msg assistant"><div>正在思考…</div></div>' : '');
+      agentMsgs.scrollTop = agentMsgs.scrollHeight;
+    }
+    async function sendDAgent(text) {
+      const msg = String(text || '').trim();
+      if (!msg || dAgentBusy) return;
+      dAgentHistory.push({ role: 'user', content: msg });
+      dAgentBusy = true;
+      renderDAgent();
+      try {
+        const res = await storageRequest('/api/agent/chat', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg, history: dAgentHistory.slice(0, -1) })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || '暂时无法回复');
+        dAgentHistory.push({ role: 'assistant', content: data.reply });
+      } catch (err) {
+        dAgentHistory.push({ role: 'assistant', content: err.message || '网络波动，请稍后重试。' });
+      } finally {
+        dAgentBusy = false;
+        renderDAgent();
+      }
+    }
+    agentFab?.addEventListener('click', () => { renderDAgent(); if (!agentDlg.open) agentDlg.showModal(); });
+    document.getElementById('closeAgentDialog')?.addEventListener('click', () => agentDlg.close());
+    agentMsgs?.addEventListener('click', e => {
+      const b = e.target.closest('[data-dq]');
+      if (b) sendDAgent(b.dataset.dq);
+    });
+    agentForm?.addEventListener('submit', e => {
+      e.preventDefault();
+      const v = agentInput.value;
+      agentInput.value = '';
+      sendDAgent(v);
+    });
+
     document.getElementById('showDayBook').onclick = () => Bank.viewDay(state.selectedDateKey);
     els.inputExtraAbs.addEventListener('input', handleFieldInput);
     els.inputNote.addEventListener('input', handleFieldInput);
@@ -1587,15 +1896,36 @@
     document.getElementById('btnStorageRetry').addEventListener('click', () => window.location.reload());
     document.getElementById('storageProblem').addEventListener('cancel', (event) => event.preventDefault());
 
+    function syncSettingsModeUI() {
+      const m = els.setPayMode?.value || 'daily';
+      if (els.setDailyWrap) els.setDailyWrap.hidden = m !== 'daily';
+      if (els.setSessionWrap) els.setSessionWrap.hidden = m !== 'per_session';
+      if (els.setMonthlyWrap) els.setMonthlyWrap.hidden = m !== 'monthly';
+    }
+    els.setPayMode?.addEventListener('change', syncSettingsModeUI);
+
     els.btnOpenSettings.addEventListener('click', () => {
       const s = state.settings;
+      if (els.setPayMode) els.setPayMode.value = s.payMode || 'daily';
       els.setFullWage.value = s.fullDayWage;
       els.setHalfWage.value = s.halfDayWage;
+      if (els.setMonthlyWage) els.setMonthlyWage.value = s.monthlyWage || '';
+      if (els.setSessionPresets) {
+        const presets = getSessionPresets();
+        els.setSessionPresets.innerHTML = [0, 1, 2, 3].map(i => {
+          const p = presets[i] || { label: '', amount: '' };
+          return `<div class="d-preset-row">
+            <input type="text" id="setPLabel_${i}" maxlength="12" placeholder="${i < 2 ? '按钮名称（如单节课）' : '留空不启用'}" value="${escapeHtml(p.label)}" />
+            <input type="number" id="setPAmt_${i}" min="0" max="1000000" step="0.01" placeholder="金额(元)" value="${p.amount || ''}" />
+          </div>`;
+        }).join('');
+      }
       els.setWorkStart.value = s.workStartTime || '09:00';
       els.setWorkEnd.value = s.workEndTime || '18:00';
       els.setTimezone.value = s.timezoneMode || 'UTC+8';
       els.setCycleDay.value = s.cycleStartDay;
       els.setPayday.value = s.payday || 5;
+      syncSettingsModeUI();
       els.settingsModal.classList.remove('hidden');
     });
 
@@ -1609,12 +1939,24 @@
 
     els.settingsForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const payMode = els.setPayMode ? els.setPayMode.value : 'daily';
       const full = Number(els.setFullWage.value) || 0;
       const half = Number(els.setHalfWage.value) || 0;
+      const sessionPresets = [];
+      for (let i = 0; i < 4; i++) {
+        const label = String(document.getElementById('setPLabel_' + i)?.value || '').trim();
+        const amount = Number(document.getElementById('setPAmt_' + i)?.value);
+        if (label && Number.isFinite(amount) && amount > 0) {
+          sessionPresets.push({ id: 'p' + (sessionPresets.length + 1), label: label.slice(0, 12), amount: Math.round(amount * 100) / 100 });
+        }
+      }
       await saveSettingsToServer({
+        payMode,
         fullDayWage: full,
         halfDayWage: half,
         autoHalfWage: Math.abs(half - full / 2) < 0.01,
+        monthlyWage: Math.max(0, Number(els.setMonthlyWage?.value) || 0),
+        ...(sessionPresets.length ? { sessionPresets } : {}),
         workStartTime: els.setWorkStart.value || '09:00',
         workEndTime: els.setWorkEnd.value || '18:00',
         timezoneMode: els.setTimezone.value || 'UTC+8',
@@ -1763,6 +2105,7 @@
     state.cycleAnchor = getCycleAnchorForDate(now, state.settings.cycleStartDay);
     state.monthViewAnchor = { year: now.getFullYear(), month: now.getMonth() };
     renderAll(false);
+    window.dispatchEvent(new Event('attendancechange'));
 
     // 新用户首次打开自动弹出 15 秒配置向导
     if (!state.settings.onboardingCompleted && Object.keys(state.records).length === 0 && !(workspace && location.hash === '#ledger')) {
@@ -1777,6 +2120,7 @@
     ready: init(), get settings() { return state.settings; }, get privacy() { return state.privacyMode; },
     get dates() { return Object.keys(state.records); }, getDayRecord, calcDayMetrics, calcRangeSummary,
     getPaydayForCycle, changeShift, togglePrivacyMode, exportCurrentCycleCSV, exportAllBackupJSON,
+    saveSettings: saveSettingsToServer,
     get progress() { return liveProgress; },
     matches(key, record) { return JSON.stringify(state.records[key]) === JSON.stringify(record); },
     update(data) {

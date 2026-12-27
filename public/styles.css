@@ -1328,3 +1328,68 @@ input, button {
   gap: 7px;
   margin-top: 6px;
 }
+
+
+/* ==================== Desktop Per-Session, Monthly & AI Agent ==================== */
+.d-sess-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.d-sess-btn {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  padding: 12px; border-radius: 12px; border: 1px solid #d7e3df; background: #f8fbfa;
+  text-align: left; cursor: pointer; transition: all .15s;
+}
+.d-sess-btn:hover { border-color: #0b8a68; background: #effaf5; }
+.d-sess-btn.has { border-color: #0b8a68; background: #e6f7f0; }
+.d-sess-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.d-sess-top b { font-size: 14px; color: #16302d; }
+.d-sess-top span { font-size: 13px; font-weight: 700; color: #0b8a68; }
+.d-sess-btn small { font-size: 11px; color: #64748b; }
+.d-sess-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.d-sess-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 3px 6px 3px 9px; border-radius: 99px;
+  background: #edf4f2; font-size: 11.5px; color: #1e3a38;
+}
+.d-sess-chip button {
+  border: 0; background: #d6e4e0; color: #365653; width: 17px; height: 17px;
+  border-radius: 50%; cursor: pointer; line-height: 1; font-size: 12px;
+}
+.d-monthly-box {
+  padding: 12px 14px; border-radius: 12px; background: #f0f9f5; border: 1px solid #cceadb;
+}
+.d-monthly-box strong { display: block; font-size: 14px; color: #0b5d47; }
+.d-monthly-box small { display: block; font-size: 12px; color: #4a6b63; margin-top: 3px; }
+.d-preset-inputs { display: flex; flex-direction: column; gap: 6px; }
+.d-preset-row { display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px; }
+.d-agent-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 40;
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 10px 16px; border-radius: 99px; border: 1px solid #cde5dc;
+  background: linear-gradient(135deg, #07775b, #0c9b76); color: #fff;
+  font: 600 13.5px/1 system-ui, sans-serif; cursor: pointer;
+  box-shadow: 0 8px 24px rgba(7, 119, 91, .30);
+}
+.d-agent-dialog {
+  width: min(420px, 92vw); border: 0; border-radius: 18px; padding: 16px 18px;
+  margin: auto; box-shadow: 0 24px 60px rgba(0, 0, 0, .24); color: #173132;
+}
+.d-agent-dialog::backdrop { background: rgba(12, 39, 40, .35); }
+.d-agent-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.d-agent-head h3 { margin: 0; font-size: 16px; }
+.d-agent-msgs { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px 0 12px; }
+.d-agent-empty p { margin: 0 0 10px; font-size: 13px; color: #5b7270; }
+.d-agent-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.d-agent-chips button {
+  padding: 8px 10px; border-radius: 10px; border: 1px solid #d7e5e0;
+  background: #f4faf8; color: #075f49; font-size: 12.5px; cursor: pointer; text-align: left;
+}
+.d-agent-msg { display: flex; }
+.d-agent-msg.user { justify-content: flex-end; }
+.d-agent-msg > div {
+  max-width: 85%; padding: 8px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5;
+  white-space: pre-wrap; word-break: break-word;
+}
+.d-agent-msg.user > div { background: #07775b; color: #fff; border-bottom-right-radius: 4px; }
+.d-agent-msg.assistant > div { background: #eef4f2; color: #173132; border-bottom-left-radius: 4px; }
+.d-agent-form { display: flex; gap: 8px; margin-top: 6px; }
+.d-agent-form input { flex: 1; padding: 9px 11px; border: 1px solid #d2dfdc; border-radius: 9px; font: inherit; }
+html.is-mobile-ui #agentFab { display: none !important; }

@@ -219,6 +219,8 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
       canRemember, canEditEntries: true, remembered: !guest && !signal.aborted && fs.existsSync(file),
       busy, next, error: messages[problem] || '',
       lastCheck: book?.lastCheck || null, added: book?.added || 0, remaining: book?.remaining || 0,
+      lastInboundAt: book?.lastInboundAt || null, inboundCount: book?.inboundCount || 0,
+      forwardConfirm: book?.forwardConfirm && book.forwardConfirm.expiresAt > Date.now() ? book.forwardConfirm : null,
       coverageStart: book?.coverageStart || null,
       largeLimit: book?.largeLimit ?? Money.defaultLarge,
       revision, entries: String(revision) === rev ? undefined : rows(book)
@@ -264,6 +266,12 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
       } finally {
         busy = false;
       }
+    }
+    if (action === 'dismiss-confirm') {
+      if (!book?.forwardConfirm) return { ...status(), dismissed: true };
+      const nextBook = { ...book };
+      delete nextBook.forwardConfirm;
+      return save(nextBook);
     }
     if (action === 'limit') {
       const value = body.largeLimit;
@@ -374,13 +382,80 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
     return status();
   }
 
+  function ingestNotice({ key, parsed, bookName = 'inbound' }) {
+    if (signal.aborted || guest) return { status: 'closed' };
+    if (busy) return { status: 'busy' };
+    if (!key || !/^[0-9a-f]{64}$/.test(key) || !parsed || typeof parsed !== 'object') {
+      return { status: 'invalid' };
+    }
+    const target = currentFile || path.join(dir, digest('inbound:' + bookName) + '.json');
+    const ledger = book || loadBook(target);
+    if (ledger.entries.some(item => item.key === key)) {
+      return { status: 'duplicate', key };
+    }
+    // Cross-source dedupe: if a direct IMAP entry and a forwarded copy describe
+    // the exact same bank transaction (even if balance or Message-ID differs),
+    // never double-count it.
+    if (parsed.kind && parsed.kind !== 'pending' && parsed.tail && parsed.date && parsed.time && parsed.amount > 0) {
+      const sameTx = ledger.entries.find(item =>
+        item.kind === parsed.kind &&
+        item.tail === parsed.tail &&
+        item.date === parsed.date &&
+        item.time === parsed.time &&
+        item.amount === parsed.amount
+      );
+      if (sameTx) return { status: 'duplicate', key: sameTx.key };
+    }
+    const now = Date.now();
+    const entry = {
+      key,
+      ...parsed,
+      ...(parsed.kind === 'pending' ? { quickChecked: true } : {})
+    };
+    const entries = [entry, ...ledger.entries].sort((a, b) => (b.received || 0) - (a.received || 0));
+    const changed = {
+      ...ledger,
+      entries,
+      coverageStart: ledger.coverageStart || Math.min(now, parsed.received || now),
+      lastCheck: now,
+      lastInboundAt: now,
+      inboundCount: (ledger.inboundCount || 0) + 1,
+      added: 1
+    };
+    fs.mkdirSync(dir, { recursive: true });
+    write(target, JSON.stringify(changed));
+    if (hosted && !fs.existsSync(activeFile)) write(activeFile, path.basename(target));
+    book = changed;
+    currentFile = target;
+    problem = '';
+    revision++;
+    return { status: 'added', key };
+  }
+
+  function saveForwardConfirm({ confirm, bookName = 'inbound' }) {
+    if (signal.aborted || guest) return { status: 'closed' };
+    if (busy) return { status: 'busy' };
+    if (!confirm || typeof confirm !== 'object') return { status: 'invalid' };
+    const target = currentFile || path.join(dir, digest('inbound:' + bookName) + '.json');
+    const ledger = book || loadBook(target);
+    const changed = { ...ledger, forwardConfirm: confirm };
+    fs.mkdirSync(dir, { recursive: true });
+    write(target, JSON.stringify(changed));
+    if (hosted && !fs.existsSync(activeFile)) write(activeFile, path.basename(target));
+    book = changed;
+    currentFile = target;
+    problem = '';
+    revision++;
+    return { status: 'confirm_saved' };
+  }
+
   function pet() {
     if (!book?.lastCheck || problem) return { text: Money.petText(null) };
     const today = Money.localTime(Date.now()).slice(0, 10);
     const rows = Money.applyRules(Money.range(book.entries, today), book.merchantRules);
     return { text: Money.petText(Money.petSummary(rows, today)) };
   }
-  return { status, run, inspect, pet, close, exportLedger };
+  return { status, run, inspect, ingestNotice, saveForwardConfirm, pet, close, exportLedger };
 }
 
 module.exports = { createMailService };

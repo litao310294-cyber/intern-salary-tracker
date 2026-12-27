@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFile, spawn } = require('child_process');
 const { createMailService } = require('./mail/service');
+const Money = require('./public/money');
 
 const APP_ROOT = __dirname;
 const PUBLIC_DIR = path.join(APP_ROOT, 'public');
@@ -11,6 +12,26 @@ const PUBLIC_DIR = path.join(APP_ROOT, 'public');
 function createWorkspace({ dir, hosted = false, guest = false, key } = {}) {
 const DATA_DIR = dir || path.join(APP_ROOT, 'data');
 let disposed = false;
+function projectedSettings(app) {
+  if (!hosted) return app.settings;
+  const {createPayroll,calendarView}=require('./multi/payroll');
+  const book=createPayroll(DATA_DIR).read();
+  const month=Money.localTime(Date.now()).slice(0,7);
+  const current=calendarView(book,month,app);
+  const profile=current.plan;
+  const adjustments={};
+  for(const j of [...book.jobs,...(book.adjustments||[])]) adjustments[j.date]=(adjustments[j.date]||0)+j.total;
+  for(const m of new Set(book.leaves.map(l=>l.start.slice(0,7)))){
+    const view=calendarView(book,m,app);
+    for(const l of view.leaves){
+      const dates=view.days.filter(d=>d.work&&d.date>=l.start&&d.date<=l.end);
+      dates.forEach((d,i)=>{adjustments[d.date]=(adjustments[d.date]||0)-Math.floor(l.cost/dates.length)-(i<l.cost%dates.length?1:0)});
+    }
+  }
+  const payMode=profile.mode==='piece'?'per_session':profile.mode;
+  return {...app.settings, payMode,monthlyWage:payMode==='monthly'?profile.salary/100:app.settings.monthlyWage,
+    fullDayWage:profile.full/100,halfDayWage:profile.half/100, bookAdjustments:adjustments,bookSince:current.since};
+}
 const BACKUP_DIR = path.join(DATA_DIR, 'backups');
 const DATA_FILE = path.join(DATA_DIR, 'records.json');
 const RUNTIME_FILE = path.join(DATA_DIR, '.runtime.json');
@@ -77,12 +98,12 @@ async function login(req, res) {
 
 const LOGIN_HTML = `<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>登录 · 薪动打卡</title><style>
+<title>登录 · 薪动账本</title><style>
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f4f7fb;color:#203555;font:16px system-ui}
 form{width:min(80vw,320px);padding:24px;border-radius:18px;background:white}h1{font-size:24px}
 input,button{box-sizing:border-box;width:100%;padding:12px;margin-top:12px;font:inherit;border:1px solid #ccd6e3;border-radius:9px}
 button{background:#315dcc;color:white;cursor:pointer}p{color:#a32929;min-height:1.5em}</style>
-<form><h1>薪动打卡</h1><label>访问口令<input type="password" autocomplete="current-password" required></label>
+<form><h1>薪动账本</h1><label>访问口令<input type="password" autocomplete="current-password" required></label>
 <button>登录</button><p role="alert"></p></form><script nonce="NONCE">
 document.querySelector('form').onsubmit = async event => {
   event.preventDefault();
@@ -126,6 +147,16 @@ const DEFAULT_STATE = {
     goalEnabled: true,
     goalTitle: '攒钱小目标',
     goalTarget: 5000,
+    goalMode: 'net',
+    payMode: 'daily',
+    monthlyWage: 0,
+    sessionPresets: [
+      { id: 'p1', label: '单节课', amount: 40 },
+      { id: 'p2', label: '连堂课', amount: 80 }
+    ],
+    monthlyBudget: 0,
+    categoryBudgets: {},
+    proactivePetEnabled: true,
     skin: 'deepseek',
     showSpeechBubble: true,
     petWalkEnabled: true,
@@ -263,12 +294,29 @@ function sanitizeTimeHHMM(val, fallback) {
   return fallback;
 }
 
+function sanitizeSessions(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const item of raw.slice(0, 100)) {
+    if (!isObject(item)) continue;
+    const amount = Math.max(0, Math.min(1000000, sanitizeNumber(item.amount, 0)));
+    const label = String(item.label || '按次').trim().slice(0, 20) || '按次';
+    if (amount <= 0) continue;
+    const id = String(item.id || crypto.randomUUID()).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || crypto.randomUUID();
+    const time = String(item.time || '').slice(0, 20);
+    out.push({ id, label, amount, time });
+  }
+  return out;
+}
+
 function normalizeRecord(body, prev = {}) {
+  const sessions = body.sessions !== undefined ? sanitizeSessions(body.sessions) : sanitizeSessions(prev.sessions);
   return {
     am: Boolean(body.am),
     pm: Boolean(body.pm),
     amTime: body.am ? String(body.amTime || prev.amTime || '').slice(0, 40) : '',
     pmTime: body.pm ? String(body.pmTime || prev.pmTime || '').slice(0, 40) : '',
+    sessions,
     breakfast: Math.max(0, sanitizeNumber(body.breakfast, 0)),
     lunch: Math.max(0, sanitizeNumber(body.lunch, 0)),
     dinner: Math.max(0, sanitizeNumber(body.dinner, 0)),
@@ -289,6 +337,7 @@ function isRecordEmpty(rec) {
   return (
     !rec.am &&
     !rec.pm &&
+    !(Array.isArray(rec.sessions) && rec.sessions.length > 0) &&
     !rec.breakfast &&
     !rec.lunch &&
     !rec.dinner &&
@@ -310,7 +359,18 @@ function applyDayMutation(appState, body) {
   }
 
   const prev = appState.records[dateKey] || {};
-  const nextRec = normalizeRecord(body, prev);
+  let merged = { ...prev, ...body };
+  if (isObject(body.addSession)) {
+    const cur = sanitizeSessions(prev.sessions);
+    const added = sanitizeSessions([{ id: crypto.randomUUID(), ...body.addSession }]);
+    if (!added.length) return false;
+    merged.sessions = [...cur, ...added].slice(0, 100);
+  } else if (typeof body.removeSessionId === 'string' && body.removeSessionId) {
+    merged.sessions = sanitizeSessions(prev.sessions).filter(s => s.id !== body.removeSessionId);
+  } else if (body.clearSessions === true) {
+    merged.sessions = [];
+  }
+  const nextRec = normalizeRecord(merged, prev);
   if (isRecordEmpty(nextRec)) {
     delete appState.records[dateKey];
   } else {
@@ -333,6 +393,41 @@ function sanitizeSkin(val, fallback = 'deepseek') {
   const mapped = legacyMap[s] || s;
   if (['deepseek', 'chatgpt', 'claude', 'gemini', 'kimi', 'qwen', 'glm', 'custom'].includes(mapped)) return mapped;
   return fallback;
+}
+
+function sanitizePayMode(val, fallback = 'daily') {
+  const s = String(val || '').trim().toLowerCase();
+  return ['daily', 'per_session', 'monthly'].includes(s) ? s : fallback;
+}
+
+function sanitizeSessionPresets(raw, fallback = DEFAULT_STATE.settings.sessionPresets) {
+  if (!Array.isArray(raw)) return Array.isArray(fallback) ? fallback.map(p => ({ ...p })) : [];
+  const out = [];
+  for (const item of raw.slice(0, 4)) {
+    if (!isObject(item)) continue;
+    const amount = Math.max(0.01, Math.min(1000000, sanitizeNumber(item.amount, 0)));
+    const label = String(item.label || '').trim().slice(0, 12);
+    if (!label || !Number.isFinite(amount) || amount <= 0) continue;
+    const id = String(item.id || ('p' + (out.length + 1))).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 20) || ('p' + (out.length + 1));
+    out.push({ id, label, amount });
+  }
+  return out.length ? out : [{ id: 'p1', label: '记一次', amount: 40 }];
+}
+
+function sanitizeGoalMode(val, fallback = 'net') {
+  const s = String(val || '').trim().toLowerCase();
+  return ['net', 'balance', 'earned'].includes(s) ? s : fallback;
+}
+
+function sanitizeCategoryBudgets(raw, fallback = {}) {
+  if (!isObject(raw)) return isObject(fallback) ? { ...fallback } : {};
+  const out = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (!Money.purchases.includes(k) || k === 'unknown') continue;
+    const num = Math.min(1000000, Math.max(0, sanitizeNumber(v, 0)));
+    if (num > 0) out[k] = num;
+  }
+  return out;
 }
 
 function mergeSettings(appState, body) {
@@ -365,6 +460,19 @@ function mergeSettings(appState, body) {
     goalEnabled: typeof body.goalEnabled === 'boolean' ? body.goalEnabled : Boolean(prev.goalEnabled),
     goalTitle: String(body.goalTitle ?? prev.goalTitle ?? '攒钱小目标').trim().slice(0, 40) || '攒钱小目标',
     goalTarget: Math.max(1, sanitizeNumber(body.goalTarget ?? prev.goalTarget, prev.goalTarget || 5000)),
+    goalMode: sanitizeGoalMode(body.goalMode, sanitizeGoalMode(prev.goalMode, 'net')),
+    payMode: sanitizePayMode(body.payMode, sanitizePayMode(prev.payMode, 'daily')),
+    monthlyWage: Math.min(10000000, Math.max(0, sanitizeNumber(body.monthlyWage ?? prev.monthlyWage, prev.monthlyWage || 0))),
+    sessionPresets: body.sessionPresets !== undefined
+      ? sanitizeSessionPresets(body.sessionPresets, prev.sessionPresets)
+      : sanitizeSessionPresets(prev.sessionPresets),
+    monthlyBudget: Math.min(10000000, Math.max(0, sanitizeNumber(body.monthlyBudget ?? prev.monthlyBudget, prev.monthlyBudget || 0))),
+    categoryBudgets: body.categoryBudgets !== undefined
+      ? sanitizeCategoryBudgets(body.categoryBudgets, prev.categoryBudgets || {})
+      : sanitizeCategoryBudgets(prev.categoryBudgets || {}),
+    proactivePetEnabled: typeof body.proactivePetEnabled === 'boolean'
+      ? body.proactivePetEnabled
+      : (prev.proactivePetEnabled !== false),
     skin: sanitizeSkin(body.skin, sanitizeSkin(prev.skin, 'deepseek')),
     showSpeechBubble: typeof body.showSpeechBubble === 'boolean' ? body.showSpeechBubble : (prev.showSpeechBubble !== false),
     petWalkEnabled: typeof body.petWalkEnabled === 'boolean' ? body.petWalkEnabled : (prev.petWalkEnabled !== false),
@@ -487,19 +595,21 @@ async function handleBank(req, res, url) {
   const validHost = (hosted || CLOUD_AUTH) ? host && !/[\s\x00-\x1f\x7f]/.test(host) :
     ['127.0.0.1:' + port, 'localhost:' + port].includes(host);
   const validOrigin = origin === 'http://' + host || ((hosted || CLOUD_AUTH) && origin === 'https://' + host);
+  const hostedMissingOriginOk = hosted && (origin === undefined || (origin === 'null' && Boolean(req.headers['x-workspace']))) &&
+    req.headers['x-salary-mail'] === '1' && req.headers['sec-fetch-site'] !== 'cross-site';
   if (!validHost ||
       req.headers['x-salary-mail'] !== '1' ||
-      ((CLOUD_AUTH ? origin !== undefined : origin) && !validOrigin) ||
+      ((CLOUD_AUTH ? origin !== undefined : origin) && !validOrigin && !hostedMissingOriginOk) ||
       (req.headers['sec-fetch-site'] && req.headers['sec-fetch-site'] !== 'same-origin')) {
-    return sendJson(res, 403, { error: '请从薪动打卡窗口打开银行账本。' });
+    return sendJson(res, 403, { error: '请从薪动账本窗口打开银行账本。' });
   }
   const action = url.pathname.slice('/api/mail/'.length);
   if (action === 'pet' && req.method === 'GET') return sendJson(res, 200, bank.pet());
   if (action === 'status' && req.method === 'GET') {
     return sendJson(res, 200, bank.status(url.searchParams.get('rev')));
   }
-  if (req.method !== 'POST' || !['connect', 'disconnect', 'sync', 'category', 'edit', 'limit', ...(hosted ? ['test'] : [])].includes(action) ||
-      !validOrigin || !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
+  if (req.method !== 'POST' || !['connect', 'disconnect', 'sync', 'category', 'edit', 'limit', 'dismiss-confirm', ...(hosted ? ['test'] : [])].includes(action) ||
+      (!validOrigin && !hostedMissingOriginOk) || !/^application\/json\b/i.test(req.headers['content-type'] || '')) {
     return sendJson(res, 400, { error: '无效的邮箱请求。' });
   }
   try {
@@ -589,7 +699,7 @@ function scanTemplateMascots() {
     if (pathname === '/api/state' && req.method === 'GET') {
       const appState = loadState();
       return sendJson(res, 200, {
-        settings: appState.settings,
+        settings: projectedSettings(appState),
         records: appState.records,
         templateMascots: scanTemplateMascots(),
         cloudAuth: CLOUD_AUTH,
@@ -605,6 +715,12 @@ function scanTemplateMascots() {
     if (pathname === '/api/day' && req.method === 'POST') {
       const body = await readJsonBody(req);
       const appState = loadState();
+      if (body && Object.hasOwn(body,'expectedVersion')) {
+        const saved=appState.records[String(body.date)];
+        if((saved?.updatedAt||'')!==body.expectedVersion)return sendJson(res,400,{error:'该日已在其他页面修改，请刷新后再试'});
+        if(body.addSession&&saved?.sessions?.length>=100)return sendJson(res,400,{error:'已达到每日 100 笔工作量上限'});
+        body.updatedAt=new Date().toISOString();
+      }
       const ok = applyDayMutation(appState, body);
       if (!ok) return sendJson(res, 400, { error: '日期格式无效' });
       const dateKey = String(body.date).trim();
@@ -655,7 +771,7 @@ function scanTemplateMascots() {
       if (changed) saveState(appState);
       return sendJson(res, 200, {
         ok: true,
-        settings: appState.settings,
+        settings: projectedSettings(appState),
         records: appState.records
       });
     }
@@ -665,7 +781,7 @@ function scanTemplateMascots() {
       const appState = loadState();
       mergeSettings(appState, body);
       saveState(appState);
-      return sendJson(res, 200, { ok: true, settings: appState.settings });
+      return sendJson(res, 200, { ok: true, settings: projectedSettings(appState) });
     }
 
     // 上传或清除某个动作槽位的自定义人偶图（slot: 'all' | 'sleep' | 'work' | 'rich'）
@@ -687,7 +803,7 @@ function scanTemplateMascots() {
         curSlots[slot] = '';
         mergeSettings(appState, { mascotSlots: curSlots });
         saveState(appState);
-        return sendJson(res, 200, { ok: true, settings: appState.settings });
+        return sendJson(res, 200, { ok: true, settings: projectedSettings(appState) });
       }
 
       const dataUrl = String(body.dataUrl || '');
@@ -713,7 +829,7 @@ function scanTemplateMascots() {
       curSlots[slot] = targetName;
       mergeSettings(appState, { mascotSlots: curSlots });
       saveState(appState);
-      return sendJson(res, 200, { ok: true, settings: appState.settings });
+      return sendJson(res, 200, { ok: true, settings: projectedSettings(appState) });
     }
 
     // 读取本地自定义上传的人偶动图或内置模板图
@@ -779,7 +895,7 @@ function scanTemplateMascots() {
         }
       }
       saveState(appState);
-      return sendJson(res, 200, { ok: true, settings: appState.settings, records: appState.records, backupName });
+      return sendJson(res, 200, { ok: true, settings: projectedSettings(appState), records: appState.records, backupName });
     }
 
     if (pathname === '/api/open-data-dir' && req.method === 'POST') {
@@ -836,6 +952,9 @@ if (hosted) {
     snapshot() {
       return { ...loadState(), ledger: bank.exportLedger() };
     },
+    mailStatus(rev) { return bank.status(rev); },
+    ingestNotice(payload) { return bank.ingestNotice(payload); },
+    saveForwardConfirm(payload) { return bank.saveForwardConfirm(payload); },
     close() { disposed = true; bank.close(); }
   };
 }

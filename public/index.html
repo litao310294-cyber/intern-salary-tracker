@@ -7,9 +7,9 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta name="apple-mobile-web-app-title" content="薪动打卡" />
+  <meta name="apple-mobile-web-app-title" content="薪动账本" />
   <link rel="manifest" href="/manifest.json" />
-  <title>薪动打卡 · 考勤算薪与收支记账</title>
+  <title>薪动账本 · 算清每一笔薪与账</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/styles.css" />
   <link rel="stylesheet" href="/bank.css" />
@@ -19,7 +19,7 @@
   <div id="mobileApp" class="mobile-app" hidden></div>
   <header class="app-nav">
     <div class="app-nav-inner">
-      <div class="brand-icon">¥</div><h1>薪动打卡</h1>
+      <div class="brand-icon">¥</div><h1>薪动账本</h1>
       <button id="backMobile" hidden>手机版</button>
       <nav aria-label="功能切换">
         <a href="#attendance" id="attendanceTab" aria-current="page">考勤算薪</a>
@@ -46,7 +46,7 @@
       </div>
     </div>
     <div id="error" role="alert" hidden></div>
-    <p id="ledgerUpgrade" hidden>当前服务仍是旧版本。请关闭所有薪动打卡主窗口，稍等几秒后从桌面重新打开，即可保存二级分类和提醒设置。</p>
+    <p id="ledgerUpgrade" hidden>当前服务仍是旧版本。请关闭所有薪动账本主窗口，稍等几秒后从桌面重新打开，即可保存二级分类和提醒设置。</p>
     <div class="period row">
       <div class="filters" aria-label="账本时间范围">
         <button data-period="today">今天</button><button data-period="yesterday">昨天</button>
@@ -77,6 +77,27 @@
         <small id="debitHint">含消费和转出</small>
       </section>
       <section class="purchases"><h2>实际消费</h2><strong id="expenses">—</strong><small id="spendHint">不含转账，退款单列</small></section>
+    </div>
+    <div class="insight-grid">
+      <section id="budgetCard" aria-labelledby="budgetHeading">
+        <div class="row">
+          <div class="category-title">
+            <h2 id="budgetHeading">本月预算</h2>
+            <span id="budgetStatusTag" class="badge" hidden></span>
+          </div>
+          <button type="button" id="btnOpenBudget" class="subtle">设置预算</button>
+        </div>
+        <div id="budgetBody"></div>
+      </section>
+      <section id="analyticsCard" aria-labelledby="analyticsHeading">
+        <div class="row">
+          <div class="category-title">
+            <h2 id="analyticsHeading">收支趋势与资产</h2>
+            <span class="badge">近 6 个月</span>
+          </div>
+        </div>
+        <div id="analyticsBody"></div>
+      </section>
     </div>
     <section id="categoryPanel" aria-labelledby="categoryHeading">
       <div class="row">
@@ -224,6 +245,23 @@
             <button class="subtle" type="button" id="cancelEdit">取消</button>
             <button class="primary" type="submit" id="saveEdit">保存修改</button>
           </div>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="budgetDialog" aria-labelledby="budgetDialogHeading">
+      <form id="budgetForm" autocomplete="off">
+        <div class="row">
+          <h2 id="budgetDialogHeading">预算管理</h2>
+          <button id="closeBudget" class="subtle" type="button" aria-label="关闭预算设置">✕</button>
+        </div>
+        <p class="budget-tip">填 0 或留空表示不限制。达到 80% 预警，超出 100% 提醒（与手机端同步）。</p>
+        <label for="budgetTotalInput">每月总预算（元）</label>
+        <input id="budgetTotalInput" type="number" min="0" max="10000000" step="1" placeholder="例如 2000">
+        <div id="budgetCatInputs" class="budget-cat-grid"></div>
+        <p id="budgetError" role="alert" hidden></p>
+        <div class="row editActions">
+          <button class="subtle" type="button" id="cancelBudget">取消</button>
+          <button class="primary" type="submit" id="saveBudget">保存预算</button>
         </div>
       </form>
     </dialog>
@@ -402,35 +440,52 @@
           <button class="btn btn-xs btn-return-today hidden" id="btnEditorBackToday">↩ 回到今天</button>
         </div>
 
-        <div class="panel-block">
+        <div class="panel-block" id="punchPanelBlock">
           <div class="block-title-row">
-            <span class="block-title">🕒 出勤打卡（每半天一次）</span>
+            <span class="block-title" id="punchBlockTitle">🕒 出勤打卡（每半天一次）</span>
             <span class="day-wage-preview" id="dayWagePreview">当日考勤：¥0</span>
           </div>
 
-          <div class="punch-buttons-grid">
-            <button type="button" class="punch-btn" id="btnPunchAM">
-              <div class="punch-btn-top">
-                <span class="punch-icon">☀️</span>
-                <span class="punch-price" id="amWageTag">+¥100</span>
-              </div>
-              <div class="punch-label">上午半天</div>
-              <div class="punch-status" id="amStatusText">点击打上午卡</div>
-            </button>
+          <div id="dailyPunchWrap">
+            <div class="punch-buttons-grid">
+              <button type="button" class="punch-btn" id="btnPunchAM">
+                <div class="punch-btn-top">
+                  <span class="punch-icon">☀️</span>
+                  <span class="punch-price" id="amWageTag">+¥100</span>
+                </div>
+                <div class="punch-label">上午半天</div>
+                <div class="punch-status" id="amStatusText">点击打上午卡</div>
+              </button>
 
-            <button type="button" class="punch-btn" id="btnPunchPM">
-              <div class="punch-btn-top">
-                <span class="punch-icon">🌙</span>
-                <span class="punch-price" id="pmWageTag">+¥100</span>
-              </div>
-              <div class="punch-label">下午半天</div>
-              <div class="punch-status" id="pmStatusText">点击打下午卡</div>
-            </button>
+              <button type="button" class="punch-btn" id="btnPunchPM">
+                <div class="punch-btn-top">
+                  <span class="punch-icon">🌙</span>
+                  <span class="punch-price" id="pmWageTag">+¥100</span>
+                </div>
+                <div class="punch-label">下午半天</div>
+                <div class="punch-status" id="pmStatusText">点击打下午卡</div>
+              </button>
+            </div>
+
+            <div class="punch-quick-row">
+              <button type="button" class="btn btn-sm btn-primary-soft" id="btnPunchFullDay">⚡ 一键打全天 (<span id="fullWageBtnText">¥200</span>)</button>
+              <button type="button" class="btn btn-sm btn-ghost-muted" id="btnClearPunchOnly">↺ 撤销打卡</button>
+            </div>
           </div>
 
-          <div class="punch-quick-row">
-            <button type="button" class="btn btn-sm btn-primary-soft" id="btnPunchFullDay">⚡ 一键打全天 (<span id="fullWageBtnText">¥200</span>)</button>
-            <button type="button" class="btn btn-sm btn-ghost-muted" id="btnClearPunchOnly">↺ 撤销打卡</button>
+          <div id="sessionPunchWrap" hidden>
+            <div class="d-sess-grid" id="sessionButtonsGrid"></div>
+            <div class="d-sess-list" id="sessionChipsList"></div>
+            <div class="punch-quick-row">
+              <button type="button" class="btn btn-sm btn-ghost-muted" id="btnClearSessionsOnly">↺ 清空今日记录</button>
+            </div>
+          </div>
+
+          <div id="monthlyPunchWrap" class="d-monthly-box" hidden>
+            <div>
+              <strong id="monthlyBoxTitle">固定月薪模式</strong>
+              <small>无需每日打卡；可在下方填写加班补贴/请假扣款或前往收入簿精细核算。</small>
+            </div>
           </div>
         </div>
 
@@ -549,7 +604,7 @@
       <div class="modal-header">
         <div>
           <h3>🎯 设置你的攒钱小目标</h3>
-          <p class="modal-subtitle">进度按最近一封含余额的银行通知计算，转入也会改变余额。</p>
+          <p class="modal-subtitle">默认按真实银行「净攒 = 收入 − 支出」计算，双端实时同步。</p>
         </div>
         <button class="close-btn" data-close="goalModal">✕</button>
       </div>
@@ -559,6 +614,14 @@
             <input type="checkbox" id="goalEnableCheck" checked />
             <span>在主界面顶部展示攒钱进度条</span>
           </label>
+        </div>
+        <div class="form-group">
+          <label for="goalModeSelect">统计口径</label>
+          <select id="goalModeSelect">
+            <option value="net">按银行净攒（本期/本月 收入 − 支出）</option>
+            <option value="balance">按银行卡余额（最近含余额通知）</option>
+            <option value="earned">按考勤应发工资</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="goalTitleInput">目标名称（想买什么或攒多少钱）</label>
@@ -580,24 +643,42 @@
   <div class="modal-backdrop hidden" id="onboardingModal">
     <div class="modal modal-md">
       <div class="onboarding-hero">
-        <span class="onboarding-badge">👋 欢迎使用 · 纯本地零联网</span>
-        <h3>15 秒定制你的实习/兼职算薪方案</h3>
-        <p>所有考勤数据 100% 保存在你电脑本地，支持每秒跳钱桌面悬浮条与自动算薪</p>
+        <span class="onboarding-badge">👋 欢迎使用 · 3 步快速开始</span>
+        <h3>15 秒定制你的算薪与自动看账方案</h3>
+        <p>支持按天、按次/课时、固定月薪，随时可在「设置」或「我的账号」修改</p>
       </div>
       <form id="onboardingForm" class="modal-body settings-form">
         <div class="settings-two-col">
           <div class="form-group">
-            <label for="obFullWage">💼 每天实习工资（元/天）</label>
-            <input type="number" step="1" min="0" id="obFullWage" value="200" required />
-            <small>半天打卡将自动按一半折算</small>
+            <label for="obPayMode">💼 计薪方式</label>
+            <select id="obPayMode">
+              <option value="daily">按天算薪（实习 / 兼职）</option>
+              <option value="per_session">按次 / 几节课（家教 / 授课）</option>
+              <option value="monthly">固定月薪（上班族）</option>
+            </select>
+            <small>若只用自动记账，直接保存后去绑定邮箱即可</small>
           </div>
+          <div class="form-group">
+            <label for="obFullWage" id="obWageLabel">💰 每天工资（元/天）</label>
+            <input type="number" step="0.01" min="0" id="obFullWage" value="200" required />
+            <small id="obWageHint">半天打卡将自动按一半折算</small>
+          </div>
+        </div>
+        <div class="settings-two-col">
           <div class="form-group">
             <label>⏰ 每日上下班时间</label>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
               <input type="time" id="obWorkStart" value="09:00" required />
               <input type="time" id="obWorkEnd" value="18:00" required />
             </div>
-            <small>用于桌面悬浮条按秒实时计算收入</small>
+            <small>用于按秒实时计算工作进度与收入</small>
+          </div>
+          <div class="form-group">
+            <label>📩 自动收信邮箱</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:4px;">
+              <a class="btn btn-outline" href="/account#mail" target="_blank" rel="noopener">复制专属邮箱</a>
+              <a class="btn btn-ghost" href="/guide" target="_blank" rel="noopener">查看图文教程</a>
+            </div>
           </div>
         </div>
 
@@ -683,14 +764,37 @@
         <button class="close-btn" data-close="settingsModal">✕</button>
       </div>
       <form id="settingsForm" class="modal-body settings-form">
-        <div class="settings-two-col">
+        <div class="form-group">
+          <label for="setPayMode">计薪方式（与手机端同步）</label>
+          <select id="setPayMode">
+            <option value="daily">日薪打卡（上午 / 下午 / 全天）</option>
+            <option value="per_session">按次计薪（可重复点击快捷按钮，替换半天/全天）</option>
+            <option value="monthly">固定月薪（每月固定工资，免打卡）</option>
+          </select>
+        </div>
+
+        <div class="settings-two-col" id="setDailyWrap">
           <div class="form-group">
             <label for="setFullWage">每天实习工资 / 全天日薪（元）</label>
-            <input type="number" step="1" min="0" id="setFullWage" required />
+            <input type="number" step="1" min="0" id="setFullWage" />
           </div>
           <div class="form-group">
             <label for="setHalfWage">半天工资标准（元）</label>
-            <input type="number" step="1" min="0" id="setHalfWage" required />
+            <input type="number" step="1" min="0" id="setHalfWage" />
+          </div>
+        </div>
+
+        <div id="setSessionWrap" hidden>
+          <div class="form-group">
+            <label>按次快捷按钮（1–4 档，如：单节课 40 / 连堂课 80 / 晚课 100）</label>
+            <div id="setSessionPresets" class="d-preset-inputs"></div>
+          </div>
+        </div>
+
+        <div id="setMonthlyWrap" hidden>
+          <div class="form-group">
+            <label for="setMonthlyWage">每月固定工资（元）</label>
+            <input type="number" step="1" min="0" max="10000000" id="setMonthlyWage" placeholder="例如 6000" />
           </div>
         </div>
 
@@ -878,6 +982,10 @@
                 <input type="checkbox" id="skinBubbleToggle" checked />
                 <span>显示头顶台词气泡</span>
               </label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="skinProactiveToggle" checked />
+                <span>主动提醒（超预算 / 大额 / 发薪日 / 快下班）</span>
+              </label>
             </div>
           </div>
 
@@ -906,6 +1014,22 @@
         <button type="button" class="btn btn-primary" id="btnStorageRetry">重新读取</button>
       </div>
     </div>
+  </dialog>
+
+  <button type="button" id="agentFab" class="d-agent-fab" title="打开 AI 小助手" aria-label="AI 小助手">
+    <span>🤖</span><b>AI 助手</b>
+  </button>
+
+  <dialog id="agentDialog" class="d-agent-dialog" aria-labelledby="agentDialogTitle">
+    <div class="d-agent-head">
+      <h3 id="agentDialogTitle">AI 薪动小助手</h3>
+      <button type="button" class="close-btn" id="closeAgentDialog">✕</button>
+    </div>
+    <div id="dAgentMsgs" class="d-agent-msgs"></div>
+    <form id="dAgentForm" class="d-agent-form">
+      <input type="text" id="dAgentInput" maxlength="500" placeholder="问我：本月花了多少 / 预算剩余 / 预计工资…" autocomplete="off" />
+      <button type="submit" class="btn btn-primary" id="dAgentSend">发送</button>
+    </form>
   </dialog>
 
   <script src="/calendar.js"></script>

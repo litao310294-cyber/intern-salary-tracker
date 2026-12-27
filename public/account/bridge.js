@@ -32,7 +32,11 @@
     if (!document.hidden) request('/api/mail/pet', { headers: { 'X-Salary-Mail': '1' } }).catch(() => {});
   });
   document.addEventListener('DOMContentLoaded', () => {
-    if (location.pathname === '/payroll') return;
+    if(location.pathname==='/home') return;
+    const home=document.createElement('a');
+    home.href='/home';home.textContent='综合账本';
+    if(location.pathname==='/payroll'){document.querySelector('nav .logo').href='/home';return;}
+    document.querySelector('.app-nav nav').prepend(home);
     const el = id => document.getElementById(id);
     const pay = document.createElement('a');
     pay.href = '/payroll';
@@ -52,7 +56,7 @@
     }
     el('storageMessage').nextElementSibling.textContent = '请检查网络连接。若一直无法保存，请联系试用管理员。';
     el('saveIndicator').textContent = '已连接个人工作区';
-    document.querySelector('.onboarding-badge').textContent = '欢迎使用薪动打卡';
+    document.querySelector('.onboarding-badge').textContent = '欢迎使用薪动账本';
     document.querySelector('#onboardingModal p').textContent = '设置自己的工资与工作时间。考勤和账本会保存在此账号的独立工作区。';
     for (const label of document.querySelectorAll('.modal-subtitle')) {
       label.textContent = label.textContent.replace('本地自动持久保存', '保存到当前工作区');

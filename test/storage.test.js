@@ -64,7 +64,7 @@ test('云端登录、签名会话、非本机账本请求和退出', async t => 
   assert.equal((await get('/login')).status, 200);
   const manifest = await get('/manifest.json');
   assert.equal(manifest.status, 200);
-  assert.equal((await manifest.json()).name, '薪动打卡');
+  assert.equal((await manifest.json()).name, '薪动账本');
   for (const asset of ['/mobile.css', '/mobile.js']) assert.equal((await get(asset)).headers.get('location'), '/login');
   assert.equal((await get('/api/health')).status, 200);
   for (const route of ['/api/state', '/api/mail/status', '/api/events']) assert.equal((await get(route)).status, 401);

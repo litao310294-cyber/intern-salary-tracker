@@ -81,6 +81,10 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, message TEXT NOT NULL, createdAt INTEGER NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS removals (id TEXT PRIMARY KEY) STRICT;
+    CREATE TABLE IF NOT EXISTS mail_aliases (
+      alias TEXT PRIMARY KEY, owner TEXT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      createdAt INTEGER NOT NULL
+    ) STRICT;
   `);
   const query = sql => db.prepare(sql);
   function transaction(fn) {
@@ -377,8 +381,30 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       res.end(JSON.stringify({ error: error instanceof InputError ? error.message : '账号服务暂不可用' }));
     }
   }
+  function mailAlias(id) {
+    const user = query('SELECT id FROM users WHERE id=? AND guest=0 AND disabled=0').get(id);
+    if (!user) return null;
+    const existing = query('SELECT alias FROM mail_aliases WHERE owner=?').get(id);
+    if (existing) return existing.alias;
+    for (let i = 0; i < 6; i++) {
+      const alias = 'u-' + randomBytes(6).toString('hex');
+      const res = query('INSERT OR IGNORE INTO mail_aliases (alias,owner,createdAt) VALUES (?,?,?)')
+        .run(alias, id, Date.now());
+      if (res.changes) return alias;
+      const race = query('SELECT alias FROM mail_aliases WHERE owner=?').get(id);
+      if (race) return race.alias;
+    }
+    return null;
+  }
+  function ownerByMailAlias(alias) {
+    const clean = text(alias).toLowerCase();
+    if (!/^u-[0-9a-f]{12}$/.test(clean)) return null;
+    const row = query(`SELECT u.id FROM mail_aliases m JOIN users u ON u.id=m.owner
+      WHERE m.alias=? AND u.guest=0 AND u.disabled=0`).get(clean);
+    return row ? { id: row.id, guest: false } : null;
+  }
   return {
-    route, current,
+    route, current, mailAlias, ownerByMailAlias,
     listIds: () => query('SELECT id FROM users WHERE guest=0 AND disabled=0').all().map(u => u.id),
     close() { clearInterval(timer); db.close(); }
   };
