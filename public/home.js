@@ -29,7 +29,8 @@
     items.map(([k, v]) => `<div><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join('') +
     '</div>';
   const item = (a, b, c = '') => `<div class="item"><span>${esc(a)}<small>${esc(c)}</small></span>${b}</div>`;
-  const tabs = ['首页', '账本', 'AI 伙伴', '收入', '我的'];
+  const sections = ['home','book','ai','income','me'];
+  const tabs = ['收支分析', '看账', 'AI 伙伴', '收入', '我的'];
   const icons = [
     'M3 10L12 3L21 10V21H15V14H9V21H3Z',
     'M5 3H20V21H5Q3 21 3 19V5Q3 3 5 3M4 17H20M8 8H15',
@@ -39,7 +40,7 @@
   ];
   let d,
     r,
-    tab = 0,
+    tab = Math.max(0, sections.indexOf(new URLSearchParams(location.search).get('section') || 'book')),
     busy = false,
     locked = false,
     mode = '',
@@ -77,7 +78,8 @@
       x.manual ? [srcName[x.origin], accounts()[x.account]].filter(Boolean).join(' · ') : '银行',
       x.product || x.supplement,
       x.workCost ? '工作支出' : '',
-      title(x),
+      (x.learned ? '自动分类 · ' : '') + title(x),
+      x.categoryReview || (M.classify(x).category === 'unknown' && !x.parts ? '点此选分类' : ''),
       x.group,
       x.note,
     ]
@@ -157,10 +159,22 @@
       (!list.length ? '<p class="tip">当前没有符合条件的记录</p>' : '')
     );
   }
+  function attendanceLabel(x) {
+    return x?.am && x.pm ? '全天' : x?.am ? '上午' : x?.pm ? '下午' : '';
+  }
+  function dayPanel(date) {
+    const status = attendanceLabel(d.attendance[date]);
+    modal(date + ' · ' + (status ? status+'已打卡' : '当日明细'),
+      '<div class="row"><h3>当日明细</h3>'+btn('add','＋ 记一笔',date)+'</div>'+
+      (d.entries.filter(e=>e.date===date).map(line).join('') || '<p>当天没有流水</p>'));
+  }
   function book() {
-    return `<article><div class="actions">${btn('book', '所有明细') + btn('check', '核对中心') + btn('csv', '导入账单') + btn('filter', Object.keys(criteria).length ? '调整筛选' : '筛选') + btn('download', '导出所选范围') + btn('batch', '批量修改') + btn('log', '记录') + btn('group', '归组') + btn('undo', '撤销上一步') + link('/?tab=0#ledger', '银行与预算')}</div></article>
- ${mode === 'check' ? reviewCards() : ''}
- <section><div class="row"><h2>${mode === 'check' ? '待确认' : '收支明细'}</h2>${btn('quick', '一句话记账')}</div><input id="query" type="search" value="${esc(q)}" placeholder="搜索名称、分类、金额、分组或日期"><div id="rows">${rows()}</div></section>`;
+    if(mode==='check')return reviewCards();
+    return `${
+      '<section class="hero ledger-summary"><div class="row"><b>本月净支出</b>'+btn('overview','收支分析')+'</div><strong>'+yen(r.stats.netSpent)+'</strong>'+
+      stats([['本月收入',yen(r.stats.income)],['本月结余',yen(r.stats.income-r.stats.netSpent)]])+'</section>'}
+ <div class="row book-options">${btn('check','待核对 · '+checkTotal())}<details><summary>更多工具</summary><div class="actions">${btn('book','所有明细') + btn('csv', '导入账单') + btn('filter', Object.keys(criteria).length ? '调整筛选' : '筛选') + btn('download', '导出所选范围') + btn('batch', '批量修改') + btn('log', '记录') + btn('group', '归组') + btn('undo', '撤销上一步')}</div></details></div>
+ <section><div class="row"><h2>收支明细</h2>${btn('quick', '一句话记账')}</div><input id="query" type="search" value="${esc(q)}" placeholder="搜索名称、分类、金额、分组或日期"><div id="rows">${rows()}</div></section>`;
   }
   function goals() {
     return `<section><div class="row"><h2>储蓄目标</h2>${btn('goal', '新增目标')}</div>
@@ -178,30 +192,117 @@
    .join('')}</section>`;
   }
   function mine() {
-    return `<div class="grid"><div class="stack"><section><div class="row"><h2>我的账户</h2>${btn('account', '新增账户')}</div>
- ${r.cards.cards.map((c) => item('银行卡 · ' + c.tail, yen(c.balance), '最近通知余额')).join('')}
- ${d.accounts.map((a) => item(a.name, btn('balance', yen(a.balance), a.id), '点金额调整期初余额')).join('')}
- <div class="actions">${btn('move', '账户转账') + btn('prefs', '备用金与 AI 授权')}</div></section>
- <section><h2>个人空间</h2><div class="actions">${btn('backups', '账本备份') + btn('themes','角色与底色') + btn('profile', '伙伴偏好') + btn('memory', '个人记忆') + btn('log', '操作记录') + link('/account', '账号与记忆') + link('/?tab=2', '预算和桌宠') + link('/account#mail', '邮件同步') + btn('undo', '撤销上一步')}</div></section></div>
- <div class="stack">${ws.guest ? '<section><h2>试试用两个月的账</h2><small>一次导入虚构样本，查看月度对比、分类学习和退款关联。</small>' + btn('sample', '预览样本') + '</section>' : ''}${goals()}${wishes()}</div></div>`;
+    const rows=(title,content)=>'<section class="myList"><h3>'+title+'</h3>'+content+'</section>';
+    return '<div class="grid"><div class="stack">'+
+      rows('个人设置',btn('themes','角色与底色')+btn('profile','伙伴偏好与工时')+btn('memory','个人记忆')+btn('prefs','备用金与 AI 数据授权'))+
+      rows('账本管理',btn('iosStatus','iPhone 自动记账')+link('/account#mail','邮件同步')+btn('habits','分类记忆')+btn('overview','收支分析')+
+        btn('backups','账本备份')+btn('log','操作记录')+btn('undo','撤销上一步'))+
+      rows('账号与帮助',link('/account','我的账号与退出登录')+
+        (ws.guest?btn('sample','预览两个月虚构样本'):link('/account#feedback','联系客服与反馈'))+
+        (ws.admin||ws.canReturn?link('/admin',ws.admin?'运营管理':'恢复管理员身份'):''))+
+      '</div><div class="stack"><section><div class="row"><h2>我的账户</h2>'+btn('account','新增账户')+'</div>'+
+      r.cards.cards.map(c=>item('银行卡 · '+c.tail,yen(c.balance),'最近通知余额')).join('')+
+      d.accounts.map(a=>item(a.name,btn('balance',yen(a.balance),a.id),'点金额调整期初余额')).join('')+
+      btn('move','账户转账')+'</section>'+goals()+wishes()+'</div></div>';
+  }
+  const payTypes = {monthly:'固定月薪',daily:'按天',hourly:'按小时',piece:'按次 / 件',project:'按项目',commission:'按比例提成'};
+  const payRate = s => s.kind==='commission' ? s.rate/100+'% 提成' : yen(s.rate)+' / '+s.unit;
+  function sourceForm(id) {
+    const s=d.payroll.incomeSources.find(x=>x.id===id);
+    modal(s?'调整收入来源':'添加收入来源',
+      '<small>主业排班和请假在「主业设置」管理。这里添加独立收入，确认工作量后计入应收，请勿重复登记。</small>'+
+      field('name','来源名称',s?.name||'','text','required maxlength="40" placeholder="例如 周末家教、门店零工"')+
+      (s?item('结算方式',payTypes[s.kind]):sel('kind','结算方式',payTypes,'piece'))+
+      '<div id="payFields"></div>'+
+      (s?'<small>修改只影响今后登记。移除来源不会删除历史工作。</small>'+btn('archiveSource','移除来源',id):''),
+      v=>payrollPost({action:'source',id:s?.id,name:v.name,kind:s?.kind||v.kind,unit:v.unit,rate:C.cash(v.rate)}));
+    const pick=$('form').elements.kind;
+    function update(){
+      const kind=s?.kind||pick.value;
+      $('payFields').innerHTML=amt('rate',{monthly:'每月金额（元）',daily:'日薪（元）',hourly:'时薪（元）',piece:'每单位单价（元）',project:'项目金额（元）',commission:'提成比例（%，例如 3）'}[kind],s?s.rate/100:'')+
+        (kind==='piece'?field('unit','计量单位',s?.unit||'次','text','required maxlength="6" placeholder="单、节、件、趟"'):'');
+    }
+    if(pick) pick.onchange=update;
+    update();
+  }
+  function earn(s, quantity=s.kind==='commission'?'':1){
+    const label={monthly:'本月月薪',daily:'天数（半天填 0.5）',hourly:'工时',piece:'数量（'+s.unit+'）',project:'项目份数（半款填 0.5）',commission:'业绩金额（元）'}[s.kind];
+    const p=d.payroll, jobs=p.jobs.filter(j=>j.sourceId===s.id);
+    const paid=jobs.reduce((n,j)=>n+p.receipts.filter(r=>r.target===j.id).reduce((v,r)=>v+r.amount,0),0);
+    const total=jobs.reduce((n,j)=>n+j.total,0);
+    const fixed=s.kind==='monthly';
+    const done=fixed&&jobs.length;
+    modal(s.name,item(payTypes[s.kind],esc(payRate(s)),'本月应收 '+yen(total)+' · 已收 '+yen(paid))+
+      (done?'<p>本月已登记。</p>':field('date','工作日期',d.today,'date','required min="'+p.days[0].date+'" max="'+p.days.at(-1).date+'"')+
+      (fixed?'':amt('qty',esc(label),quantity))+'<p class="tip" id="earnPreview"></p>')+
+      '<div class="actions">'+btn('source','调整来源',s.id)+link('/payroll','核对到账')+'</div>'+
+      jobs.map(j=>item(j.date,yen(j.total),j.quantity/100+j.unit)).join(''),
+      done?null:v=>payrollPost({action:'earn',id:s.id,date:v.date,quantity:fixed?100:C.cash(v.qty)}),'确认登记应收');
+    if(done)return;
+    const input=$('form').elements.qty;
+    const update=()=>{
+      const n=fixed?100:Math.round(Number(input.value)*100);
+      $('earnPreview').textContent='本笔应收 '+yen(Math.round(s.rate*n/(s.kind==='commission'?10000:100)))+' · 不计入实际到账';
+    };
+    if(input) input.oninput=update;
+    update();
   }
   function income() {
-    const p = d.payroll;
-    return `<section class="hero">本月预计应收<br><strong>${yen(p.expected)}</strong>${stats([
-      ['请假扣款', yen(p.deducted)],
-      ['已核对', yen(p.received)],
-      ['差额', yen(p.difference)],
-    ])}</section>
- ${punchCard()}${workPanel()}<section><div class="actions">${btn('payslip', '本月工资条') + btn('adjust', '时薪与补扣')}</div><h2>本月收入核对</h2>${item('主业、打卡及补扣', yen(p.base + p.extra - p.deducted))}${item('另记工作量', yen(p.piece))}
- ${p.jobs.map((j) => item(j.name, yen(j.total), j.date + ' · ' + j.quantity / 100 + j.unit)).join('')}
- <div class="actions">${link('/payroll', '请假、工作量与收款') + link('/?tab=1#attendance', '出勤与课时') + btn('review', '工资核对')}</div></section>`;
+    const p=d.payroll;
+    const sourceRows=p.incomeSources.map(s=>{
+      const total=p.jobs.filter(j=>j.sourceId===s.id).reduce((n,j)=>n+j.total,0);
+      return '<button class="item" data-act="earn" data-id="'+esc(s.id)+'"><span>'+esc(s.name)+'<small>'+esc(payTypes[s.kind]+' · '+payRate(s))+'</small></span><b>'+yen(total)+' ›</b></button>';
+    }).join('');
+    const rest=p.jobs.filter(j=>!p.incomeSources.some(s=>s.id===j.sourceId));
+    return '<section class="hero">本月预计应收<br><strong>'+yen(p.expected)+'</strong>'+
+      stats([['已核对到账',yen(p.received)],[p.difference<0?'多收':'待到账',yen(Math.abs(p.difference))],['请假扣款',yen(p.deducted)]])+'</section>'+
+      '<section><div class="row"><h2>收入来源</h2>'+btn('source','＋ 添加来源')+'</div>'+
+      item('主业 · '+payTypes[p.plan.mode],yen(p.base+p.extra-p.deducted),'含主业打卡与补扣')+
+      sourceRows+(rest.length?item('其他工作',yen(rest.reduce((n,j)=>n+j.total,0)),rest.length+' 笔'):'')+
+      '<div class="actions">'+link('/payroll','主业设置、请假与收款')+btn('review','工资核对')+'</div></section>'+
+      '<section><div class="actions">'+btn('payslip','本月工资条')+btn('adjust','时薪与补扣')+'</div></section>'+workPanel();
+  }
+  function incomeCommand(text) {
+    if(/^(本月收入来源|我的收入来源|本月应收|还有多少钱没到账)[？?]?$/.test(text)){
+      const p=d.payroll;
+      return reply(text,'本月预计应收 '+yen(p.expected)+'，已核对 '+yen(p.received)+'，差额 '+yen(p.difference)+'。'+
+        p.incomeSources.map(s=>s.name+' '+yen(p.jobs.filter(j=>j.sourceId===s.id).reduce((n,j)=>n+j.total,0))).join('，'));
+    }
+    if (/^(分类记忆|自动分类|为什么这样分类)[？?]?$/.test(text)) return memoryPanelCategories();
+    if (/^(消费习惯|我的消费习惯|常去的店|省钱建议|帮我省钱)[？?]?$/.test(text)) {
+      const shops=new Map();
+      for(const row of d.ledger){
+        if(!row.date?.startsWith(d.payroll.month)||!I.spent(row)) continue;
+        const key=M.merchantKey(row);
+        if(!key) continue;
+        const a=shops.get(key)||{name:row.merchant,dates:new Set(),total:0};
+        a.dates.add(row.date); a.total+=row.amount; shops.set(key,a);
+      }
+      const list=[...shops.values()].filter(x=>x.dates.size>=2).sort((a,b)=>b.total-a.total).slice(0,3);
+      return reply(text,list.length?'本月反复消费的商户（退款前）：'+list.map(x=>x.name+' · '+x.dates.size+' 天 · '+yen(x.total)).join('；')+
+        '。如果其中最高一项能少花一成，约可省 '+yen(Math.round(list[0].total/10))+'。固定通勤等刚需可保留。':'还没有跨天重复的明确商户，通用扫码付款暂不猜测。');
+    }
+    const clean=text.replace(/\s/g,'').replace(/^(?:记|今天|登记)+/,'').replace(/[。！]$/,'');
+    for(const s of d.payroll.incomeSources){
+      const name=s.name.replace(/\s/g,'');
+      if(!clean.startsWith(name)&&!clean.endsWith(name))continue;
+      let amount=(clean.startsWith(name)?clean.slice(name.length):clean.slice(0,-name.length)).replace(/^(上了|做了|干了|业绩|上|做|干)/,'');
+      const unit=s.kind==='commission'?'元':s.unit;
+      if(amount.endsWith(unit))amount=amount.slice(0,-unit.length);
+      if(/^[一二两三四五六七八九十]$/.test(amount))amount=String('零一二三四五六七八九十'.indexOf(amount.replace('两','二')));
+      if(!/^\d{1,8}(\.\d{1,2})?$/.test(amount)||!Number(amount))continue;
+      if(s.kind==='monthly' && Number(amount)!==1) return reply(text,'固定月薪每月只能登记一次。');
+      return earn(s,Number(amount));
+    }
+    return false;
   }
   function assistant() {
-    return `<section>${pet()}<small>${d.scope.summary ? '已授权发送摘要。在线回答只读。' : '默认不向模型发送账本。可直接用下方本地指令。'} ${ws.guest ? '体验账号只使用本地指令。' : ''}</small>
- <div id="chat">${chat.map(([who, t]) => '<div class="msg ' + who + '">' + esc(t) + '</div>').join('')}</div>
- <div class="actions">${btn('ask', '本月结余') + btn('ask', '这个月吃饭花了多少') + btn('ask', '工作成本') + btn('memory', '个人记忆') + btn('clearChat', '清空会话') + btn('ask', '预算还剩多少') + btn('ask', '工资核对') + btn('ask', '记 午餐18，打车26') + btn('prefs', '数据授权')}</div>
+    return `<section class="talkPanel">${pet()}<small>${d.scope.summary ? '已授权发送摘要。在线回答只读。' : '默认不向模型发送账本。可直接用下方本地指令。'} ${ws.guest ? '体验账号只使用本地指令。' : ''}</small>
+ <div id="chat">${!chat.length && !d.profile?.quiet ? '<div class="msg">'+esc(petMessage())+'</div>' : ''}${chat.map(([who, t]) => '<div class="msg ' + who + '">' + esc(t) + '</div>').join('')}</div>
+ <div class="actions">${btn('quick','记一笔') + btn('ask','本月结余') + btn('ask','本月应收')}</div>
+ <details><summary>更多指令与授权</summary><div class="actions">${btn('ask','消费习惯')+btn('ask','这个月吃饭花了多少')+btn('ask','工作成本')+btn('ask','预算还剩多少')+btn('ask','工资核对')+btn('memory','个人记忆')+btn('prefs','数据授权')+btn('clearChat','清空会话')}</div></details>
  <form id="talk" class="bar" style="margin-top:14px"><input name="text" placeholder="记 午餐18 或 提问…" required maxlength="400" autocomplete="off"><button class="primary">发送</button></form>
- <small>本地指令还支持「把18元改成晚餐」「新增目标 旅行 3000」。所有修改均先预览。</small></section>`;
+ <small>设置收入来源后可输入「家教 3 节」或「零工 2 小时」。所有修改先预览。</small></section>`;
   }
   const themeNames={chatgpt:'ChatGPT',deepseek:'DeepSeek',claude:'Claude',gemini:'Gemini',kimi:'Kimi',qwen:'通义千问',glm:'智谱'};
   function selectTheme(){
@@ -220,19 +321,21 @@
   }
   function render() {
     if(d)window.LedgerTheme.applyTheme(d.skin);
-    $('title').textContent = tabs[tab];
+    $('title').textContent = mode==='check'?'待核对':tabs[tab];
+    document.querySelector('main [data-act=add]').hidden=tab!==1 || locked || mode==='check';
     $('content').innerHTML = locked
       ? '隐私模式已开启'
       : d
         ? [home, book, assistant, income, mine][tab]()
         : '正在读取…';
-    $('nav').innerHTML = tabs
+    $('nav').innerHTML = ['看账','打卡', ...tabs.slice(2)]
       .map(
         (t, i) =>
-          `<button class="${i === tab ? 'on' : ''}" data-act="tab" data-id="${i}"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${t}</button>`,
+          `<button class="${(i === 0 ? 1 : i === 1 ? -1 : i) === tab ? 'on' : ''}" data-act="tab" data-id="${i}"><svg viewBox="0 0 24 24"><path d="${i===1 ? 'M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7M9 15L11 17L15 13' : icons[i||1]}"/></svg>${t}</button>`,
       )
       .join('');
     if ($('chat')) $('chat').scrollTop = $('chat').scrollHeight;
+
     $('hide').textContent = locked ? '恢复' : '隐藏金额';
   }
 
@@ -314,6 +417,7 @@
     criteria = {};
     recordsPage = 0;
     tab = i;
+    history.replaceState(null,'','/home?section='+sections[i]);
     mode = filter;
     q = '';
     limit = 40;
@@ -322,7 +426,7 @@
     render();
     scrollTo(0, 0);
   }
-  function add(type = 'expense', original) {
+  function add(type = 'expense', original, date = d.today) {
     const move = type === 'move',
       expense = type === 'expense';
     modal(
@@ -333,7 +437,7 @@
           ' · ' +
           yen(original.amount) +
           '，仅记录已经收到的款项。</small>'
-        : '<div class="actions">' + btn('add', '支出') + btn('in', '收入') + btn('move', '转账') + '</div>') +
+        : '<div class="actions">' + btn('add', '支出', date) + btn('in', '收入', date) + btn('move', '转账', date) + '</div>') +
         amt('value', '金额（元）') +
         field('label', '摘要', move ? '本人转账' : original ? '退款' : '') +
         sel('account', move ? '转出' : '收支账户', accounts(), original?.account) +
@@ -347,7 +451,7 @@
                 expense ? cats() : { income: '其他收入', salary: '工资' },
                 expense ? 'unknown' : 'income',
               )) +
-        field('date', '日期', d.today, 'date') +
+        field('date', '日期', date, 'date') +
         '<small>绑定银行卡的消费请优先核对同步流水。</small>',
       (v) => ({ action: 'add', rows: [{ ...v, type, amount: C.cash(v.value), original: original?.id }] }),
     );
@@ -537,60 +641,130 @@
       '下一步',
     );
   }
-  function reviewCards() {
-    const cards = [];
-    for (const x of d.issues)
-      cards.push(
-        '<h3 class="danger">' +
-          esc(x.text) +
-          '</h3>' +
-          (x.gap ? '<small>与通知余额差 ' + yen(x.gap) + ' · 不自动补账</small>' : '') +
-          (x.before ? line(byId(x.before)) : '') +
-          line(byId(x.id)),
-      );
-    d.duplicates.forEach(([a, b], i) =>
-      cards.push(
-        '<h3>同日同额 · 待核对</h3>' +
-          line(byId(a)) +
-          line(byId(b)) +
-          '<div class="actions">' +
-          btn('merge', '补全到上方', i) +
-          btn('keep', '两笔都保留', i) +
-          '</div>',
-      ),
-    );
-    for (const h of d.hints) {
-      const x = byId(h.id);
-      cards.push(
-        '<small>' +
-          esc(h.reason) +
-          '</small>' +
-          line(x) +
-          (h.other ? line(byId(h.other)) : '') +
-          '<div class="actions">' +
-          (h.type === 'learn'
-            ? btn('learn', '采用建议 · ' + M.display(h.code), h.id)
-            : h.type === 'refund'
-              ? btn('associate', '选择原消费', h.id)
-              : btn('pair', '确认为本人划转', h.id)) +
-          '</div>',
-      );
+  function memoryPanelCategories(page = 0) {
+    const auto = d.entries.filter(x => x.learned);
+    const enabled = d.autoClassify !== false;
+    modal('分类记忆',
+      (d.aiMemory ?
+        '<h3>AI 分类反馈</h3>'+
+        stats([['已采纳',d.aiMemory.accepted+' 笔'],['已改正',d.aiMemory.corrected+' 笔'],['当前复用',d.aiMemory.reused+' 笔']])+
+        '<p>相同商户、渠道、摘要、金额和时段，优先参考你的选择。未确认的 AI 建议只能提示，不能自动入账。</p>' : '')+
+      '<small>同商户、渠道和摘要，同额确认 2 天后自动分类。三餐还需时段一致。信息冲突时由你选。</small>'+
+      '<details><summary>相近金额怎么算</summary><small>同一时段至少确认 3 天。每笔至少 5 元，差额在较低金额的 15% 以内且最多差 5 元。交通只认同额。</small></details>' +
+      '<div class="actions">' + btn('toggleHabits',enabled?'关闭自动分类':'开启自动分类') + '</div>' +
+      '<h3>自动分类 · ' + auto.length + ' 笔</h3><small>按交易日期重新计算，修改历史或关闭后会重新统计。手动选择始终保留。</small>' +
+      auto.slice(page,page+20).map(line).join('') +
+      (page ? btn('habits','上一页',page-20) : '') +
+      (page+20 < auto.length ? btn('habits','下一页',page+20) : ''));
+  }
+  let reviewFilter='', pickerTarget='', sendingBatch=false;
+  function reviewList() {
+    const rows = new Map();
+    function row(id) {
+      if (!rows.has(id)) rows.set(id,{id,dupes:[],issues:[],hints:[]});
+      return rows.get(id);
     }
-    return (
-      '<div class="actions">' +
-      btn('batch', '批量核对') +
-      btn('learnMany', '核对分类建议') +
-      btn('linked', '已合并 ' + d.links.length + ' 组') +
-      '</div>' +
-      cards
-        .slice(recordsPage, recordsPage + 15)
-        .map((t) => '<article>' + t + '</article>')
-        .join('') +
-      '<div class="actions">' +
-      (recordsPage ? btn('previous', '上一页') : '') +
-      (cards.length > recordsPage + 15 ? btn('next', '下一页') : '') +
-      '</div>'
-    );
+    r.pending.forEach(x=>row(x.id).pending=true);
+    d.issues.forEach(h=>row(h.id).issues.push(h));
+    d.duplicates.forEach(([base,id],index)=>row(id).dupes.push({base,index}));
+    d.hints.forEach(h=>row(h.id).hints.push(h));
+    const list=[];
+    for(const x of d.entries) {
+      const item=rows.get(x.id);
+      if(!item) continue;
+      const hint=item.hints.find(h=>h.type==='learn');
+      const group=item.dupes.length?'重复':item.issues.length?'异常':item.hints.some(h=>h.type==='refund')?'退款':
+        item.hints.some(h=>h.type==='transfer')?'划转':M.outgoing(x)?'分类':'入账';
+      if(!q || [label(x),describe(x),x.merchant,x.note,yen(x.amount),group,hint&&M.display(hint.code)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+        list.push({...item,x,group,hint});
+    }
+    return list;
+  }
+  function quickChoices(x,hint,common) {
+    const hour=Number((x.time||'').split(':')[0]);
+    const meal=!x.time?'food':hour<10?'food:breakfast':hour<16?'food:lunch':'food:dinner';
+    const trip=/哈[啰罗囉]|hellobike/i.test(label(x))?['transport:bike','transport:ride']:[];
+    const codes=M.outgoing(x)?[...trip,meal,...common,'transport','shopping','living']:['salary','income','transfer'];
+    return [...new Set([hint?.code,...codes].filter(Boolean))].slice(0,3).map(code=>
+      btn('chooseCategory',(code===hint?.code?'✓ ':'')+(cats()[code]||kinds[code]||M.display(code)).trim(),JSON.stringify([x.id,code]),code===hint?.code?'suggested':'')
+    ).join('')+btn('pickCategory','更多分类',x.id);
+  }
+  function reviewRows(){
+    const all=reviewList(),counts={};
+    for(const i of all)counts[i.group]=(counts[i.group]||0)+1;
+    if(!counts[reviewFilter])reviewFilter='';
+    const list=all.filter(i=>!reviewFilter||i.group===reviewFilter);
+    const tabs=['',...Object.keys(counts)].map(k=>btn('reviewFilter',(k||'全部')+' '+(counts[k]||all.length),k,k===reviewFilter?'selected':'')).join('');
+    const freq=new Map();
+    for(const x of d.entries.slice(0,300))
+      if(x.confirmed && M.isPurchaseCode(x.override)&&x.override!=='unknown')freq.set(x.override,(freq.get(x.override)||0)+1);
+    const common=[...freq.keys()].sort((a,b)=>freq.get(b)-freq.get(a));
+    recordsPage=Math.min(recordsPage,Math.max(0,Math.floor((list.length-1)/15)*15));
+    const entries=list.slice(recordsPage,recordsPage+15).map(({x,hint,hints,issues,dupes,pending})=>{
+      const meta=[x.date?.slice(5),x.time,x.channel||srcName[x.origin],x.product!==label(x)&&x.product].filter(Boolean);
+      const caption=label(x);
+      let content=dupes.map(({base,index})=>'<small>疑似重复 · '+esc(describe(byId(base)))+'</small><div class="review-actions">'+
+        btn('merge','合并到这笔记录',index)+btn('keep','两笔都保留',index)+'</div>').join('');
+      content+=issues.map(h=>'<small class="danger">'+esc(h.text)+(h.gap?' · 相差 '+yen(h.gap):'')+'</small>'+
+        (h.before?btn('edit','查看前一笔',h.before):'')+btn('edit','核对这笔',x.id)).join('');
+      for(const h of hints) {
+        content+='<small>'+esc(h.reason)+(h.other?' · '+esc(describe(byId(h.other))):'')+'</small>';
+        if(h.type==='refund')content+=btn('associate','选择原消费',x.id);
+        if(h.type==='transfer')content+=btn('pair','确认为本人划转',x.id);
+      }
+      if(x.categoryReview)content+='<small>'+esc(x.categoryReview)+'</small>';
+      if((pending||hint)&&!dupes.length&&!issues.length&&!x.parts&&!x.to&&!x.original&&!x.receipt&&!x.pair&&x.kind!=='pending')
+        content+=(M.classify(x).provisional?'<small>已暂计工资，请确认来源</small>':'')+
+          '<div class="review-actions">'+quickChoices(x,hint,common)+'</div>';
+      return '<div class="review-row"><button type="button" class="review-open" data-act="edit" data-id="'+esc(x.id)+'"><span>'+esc(caption)+'</span><b>'+
+        (M.outgoing(x)?'−':x.kind==='pending'?'':'+')+yen(x.amount)+' ›</b></button><small>'+esc(meta.join(' · '))+'</small>'+content+'</div>';
+    }).join('');
+    return (Object.keys(counts).length>1?'<div class="review-tabs">'+tabs+'</div>':'')+
+      (entries||'<p>'+(q?'没有匹配的流水':'已经全部核对完了')+'</p>')+
+      '<div class="actions">'+(recordsPage?btn('previous','上一页'):'')+(list.length>recordsPage+15?btn('next','下一页'):'')+'</div>';
+  }
+  function reviewCards() {
+    const count=d.batchPreview?.length||0;
+    const suggestions=d.hints.filter(h=>h.type==='learn').length;
+    return '<div class="row book-options">'+btn('book','‹ 看账')+(d.canUndo?btn('undo','撤销'):'')+
+      '<details><summary>更多操作</summary><div class="actions">'+btn('habits','分类记忆')+btn('batch','批量核对')+
+      btn('linked','已合并 '+d.links.length+' 组')+(!ws.guest?btn('batchPrefs','AI 分类设置'):'')+'</div></details></div>'+
+      '<section class="review"><div class="row"><h2>共 '+checkTotal()+' 笔</h2><div class="actions">'+
+      (suggestions?btn('learnMany','确认建议 · '+suggestions):'')+
+      (!ws.guest && count?btn('aiBatch','AI 预分 · '+count):!ws.guest&&!d.scope.batchAI?btn('batchPrefs','AI 分类设置'):'')+
+      '</div></div><input id="query" type="search" value="'+esc(q)+'" placeholder="搜商户、金额、渠道或日期"><div id="rows">'+reviewRows()+'</div></section>';
+  }
+  function categoryGrid(term='',parent=''){
+    const x=byId(pickerTarget), word=term.trim().toLowerCase();
+    const matches=(k)=>[M.display(k),M.labels[k.split(':')[0]],k==='transport:rail'?'12306 火车 高铁 铁路':k==='transport:bike'?'哈啰 哈罗 单车':''].join(' ').toLowerCase().includes(word);
+    const group=(name,keys)=>{
+      const html=keys.filter(matches).map(k=>btn('chooseCategory',(cats()[k]||kinds[k]||M.display(k)).trim(),JSON.stringify([x.id,k]))).join('');
+      return html?'<div class="cat-group"><small>'+esc(name)+'</small><div>'+html+'</div></div>':'';
+    };
+    if(!word && M.outgoing(x)){
+      if(parent)return btn('catParent','‹ 全部大类')+group(M.labels[parent],[parent,...M.subcategories[parent].map(c=>c.code)]);
+      return '<div class="cat-group"><small>选择大类，可继续细分</small><div>'+
+        M.purchases.filter(k=>k!=='unknown').map(k=>btn('catParent',M.labels[k],k)).join('')+'</div></div>'+
+        group('其他处理',M.options(x).filter(k=>!M.isPurchaseCode(k)));
+    }
+    return ((M.outgoing(x)?M.purchases.filter(k=>k!=='unknown').map(k=>group(M.labels[k],[k,...M.subcategories[k].map(c=>c.code)])).join(''):'')+
+      group('其他处理',M.options(x).filter(k=>!M.isPurchaseCode(k))))||'<p>没有找到分类，换个关键词试试</p>';
+  }
+  async function runBatchAI(auto=false){
+    if(sendingBatch||!d.scope.batchAI||!d.batchPreview?.length)return;
+    const revision=d.revision;
+    sendingBatch=true;
+    msg('正在生成分类建议…');
+    try{
+      const res=await ws.request('/api/agent/classify',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({auto,revision,keys:d.batchPreview.map(i=>i.key)})});
+      const result=await res.json();
+      if(!res.ok)throw Error(result.error||'暂时无法分类');
+      if(d.revision===revision&&!locked&&mode==='check'&&!$('modal').open&&!busy){
+        await load();
+        msg(result.count?'已生成 '+result.count+' 条建议，确认后才会修改分类':'没有足够依据，请手动选分类');
+      }else if(!locked)msg('处理完成，刷新后可查看建议');
+    }catch(e){msg(e.message)}finally{sendingBatch=false}
   }
   function batch(list, requested, via = 'ledger') {
     list = list.filter((x) => x.kind === 'debit' && !x.parts && !x.pair && I.spent(x));
@@ -629,11 +803,11 @@
     if (!hints.length)
       return modal(
         '分类建议',
-        '还没有足够的商品信息或相同的分类记录。手动确认同一商户、同一渠道和同一金额至少两次后，后续将提供建议。',
+        '还没有足够的商品信息或相同的分类记录。符合条件的流水已直接归类，可在「分类记忆」查看。其他流水请点开选择分类。',
       );
     modal(
       '逐笔确认分类建议',
-      hints
+      (hints.some(h=>h.source==='ai-memory')?'<small>沿用之前 AI 建议的流水需要手动勾选。</small>':'') + hints
         .map((h, i) =>
           box(
             's' + i,
@@ -644,7 +818,7 @@
               M.display(h.code) +
               ' · ' +
               h.reason,
-            true,
+            h.source !== 'ai-memory',
           ),
         )
         .join(''),
@@ -679,6 +853,7 @@
     reviewed: '核对通知',
     wish: '愿望清单',
     restore: '回退备份',
+    autoClassify: '分类记忆设置',
     backup: '手动备份',
     batch: '批量修订',
     merge: '合并补全',
@@ -754,6 +929,9 @@
     modal(
       '核对流水',
       esc(when(x) + ' ' + label(x) + ' ' + yen(x.amount)) +
+        (x.learned ? '<p class="tip">自动分类 · '+esc(x.learned.reason)+'</p>' +
+          box('confirmLearned','把当前自动分类确认为人工选择') : '') +
+        (x.categoryReview ? '<p class="tip">'+esc(x.categoryReview)+'</p>' : '') +
         (x.original
           ? '<small>已关联 ' +
             esc(label(byId(x.original) || {})) +
@@ -769,7 +947,7 @@
             field('date', '日期', x.date, 'date')
           : '') +
         (options.length
-          ? sel('category', '综合账本分类', available, x.parts ? 'keep' : selected)
+          ? (M.outgoing(x)?'<input type="search" id="editSearch" placeholder="搜索分类，如高铁、晚餐"><div id="editResults" class="actions"></div>':'')+sel('category', selected === 'unknown' ? '请选择消费分类' : '综合账本分类', available, x.parts ? 'keep' : selected)
           : '<small>原始记录不支持直接改分类。</small>') +
         (x.parts ? '<small>重新选择分类会取消拆分。</small>' : '') +
         field('note', '备注', x.note, 'text', 'maxlength="120"') +
@@ -784,7 +962,8 @@
             ...v,
             workCost: I.spent(x) ? !!v.workCost : undefined,
             amount: editable ? C.cash(v.amount) : undefined,
-            category: v.category === 'keep' ? undefined : v.category,
+            category: v.category === 'keep' || (x.learned && v.category === selected && !v.confirmLearned)
+              ? undefined : v.category,
           })
         : null,
     );
@@ -794,6 +973,9 @@
   async function ask(text) {
     if (replying || locked) return;
     const t = text.trim();
+    if (incomeCommand(t) !== false) return;
+    if (/^(?:请|帮我|请帮我)?(?:写|生成|编写|修改|调试|帮我写).*(?:代码|论文|脚本|程序|小说|作文|爬虫)/.test(t))
+      return reply(t,'我专注于你的消费、计薪和储蓄。可以问我「本月应收」或「消费习惯」。');
     if (!/^(记 |新增目标 )/.test(t) && interpret(t) !== false) return;
     if (t === '预算还剩多少') {
       const total = M.budgetReport(r.stats, d).total;
@@ -1023,24 +1205,6 @@
       .map((k) => [k, s.totals[k] - previous.stats.totals[k]])
       .sort((a, b) => b[1] - a[1]);
     const top = diffs.filter((x) => x[1] > 0).slice(0, 3);
-    const dates = new Map(z.days.map((x) => [x.date, x.netSpent]));
-    const start = month + '-01';
-    const peak = Math.max(1, ...dates.values());
-    let calendar =
-      '<div class="calendar">' +
-      ['一', '二', '三', '四', '五', '六', '日'].map((k) => '<small>' + k + '</small>').join('') +
-      '<span></span>'.repeat((new Date(start).getUTCDay() + 6) % 7);
-    for (let i = 0; i < 31; i++) {
-      const date = I.shift(start, i);
-      if (!date.startsWith(month)) break;
-      const n = dates.get(date);
-      calendar += btn(
-        'date',
-        String(i + 1),
-        date,
-        n == null ? 'empty' : n > peak * 0.65 ? 'hot' : n > 0 ? 'mid' : 'cool',
-      );
-    }
     modal(
       month + ' 收支报告',
       '<div class="actions">' +
@@ -1067,8 +1231,8 @@
             '。'
           : '连续两个月有数据后可比较支出变化。') +
         '</p>' +
-        calendar +
-        '</div><small>颜色越深，当日净消费越高。点日期查看明细。</small>' +
+        (z.days.length ? '<details><summary>每日净消费</summary><div class="actions">' +
+          z.days.map(x => btn('date', x.date.slice(5)+' · '+yen(x.netSpent), x.date)).join('') + '</div></details>' : '') +
         item('20 元以内的小额消费', yen(z.small), z.count + ' 项 · 以下均为退款前，拆分分项计算') +
         '<h3>分类支出</h3>' +
         M.purchases
@@ -1123,7 +1287,7 @@
     const value = await res.json();
     if (!res.ok) throw Error(value.error || '工资保存失败');
     await load();
-    msg('收入簿已更新，请在工资条内管理补扣项目');
+    msg(body.action==='earn'?'应收已登记，可到收入页核对到账。':'收入簿已更新');
   }
   function payslip() {
     const p = d.payroll;
@@ -1479,7 +1643,7 @@
     const result = await res.json();
     if (!res.ok) throw Error(result.error || '打卡未成功');
     await load();
-    msg('今日记录已更新，劳动收入和实际到账分别计算');
+    if (!$('modal').open) msg((payload.date || d.today)+' 记录已更新');
   }
   function punch() {
     const x = d.punch,
@@ -1582,6 +1746,9 @@
         return session();
       case 'delSession':
         return modal('移除本次工作量', '移除后会更新当月应收。', () => changeDay({ removeSessionId: id }));
+      case 'source': return sourceForm(id);
+      case 'earn': return earn(d.payroll.incomeSources.find(s=>s.id===id));
+      case 'archiveSource': return modal('移除来源','保留历史收入和收款记录。',()=>payrollPost({action:'archiveSource',id}),'确认移除');
       case 'backups':
         return backupPanel();
       case 'backup':
@@ -1652,6 +1819,11 @@
           '确认下载 CSV',
         );
       }
+      case 'habits':
+        return memoryPanelCategories(Number(id) || 0);
+      case 'toggleHabits':
+        return confirmAction(d.autoClassify === false ? '恢复按人工确认记录自动分类？' :
+          '关闭后停止复用历史 AI 建议和自动分类。保留你选过的分类，在线 AI 分类可单独关闭。', {action:'autoClassify', enabled:d.autoClassify===false});
       case 'learn':
         return approveHints(id);
       case 'learnMany':
@@ -1678,7 +1850,7 @@
         const [base, other] = d.duplicates[+id];
         return confirmAction(
           a === 'merge'
-            ? '保留上方交易的金额与分类，吸收下方商品等补充字段。下方记录将退出重复统计，可在已合并中分开。'
+            ? '保留「'+label(byId(base))+'」的金额与分类，合并「'+label(byId(other))+'」的商品等字段。可在已合并中分开。'
             : '保留两笔独立收支？',
           { action: a, id: base, other },
         );
@@ -1758,7 +1930,39 @@
         return importFile();
     }
   }
+  async function iosPanel(action){
+    if(ws.guest||ws.canReturn)return modal('iPhone 自动记账','请先切换到自己的正式账号。');
+    const res=await ws.request('/api/ios/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
+    const state=await res.json();
+    if(!res.ok)throw Error(state.error||'暂时无法连接');
+    const received=state.seen?'已收到测试信号 · '+new Date(state.seen).toLocaleTimeString('zh-CN',{hour12:false}):'';
+    const status=received||(state.expires?'等待手机发送信号':'从这台 iPhone 开始');
+    modal('iPhone 自动记账','<h3>'+esc(status)+'</h3><p>连接测试只发送一次固定信号，不读取银行通知正文，不写入账本。</p>'+
+      (state.path?'<p>添加时粘贴完整测试地址，选择银行，展开箭头开启自动化。30 分钟内点播放或等待一条通知，再回来检查。</p>'+
+      btn('iosCopy','复制测试设备码并安装','','primary')+
+      '<div id="iosFallback" hidden><p>请长按复制下方完整地址，再点安装。</p><input id="iosCode" readonly aria-label="测试地址">'+link('/ledger-ping.shortcut','安装快捷指令')+'</div>':'')+
+      (state.expires?'<p>'+btn('iosStatus','检查接收结果')+' '+btn('iosCancel','清除测试')+'</p>':'')+
+      (!state.path?btn('iosIssue',state.expires?'重新生成测试码':'生成测试设备码','','primary'):''));
+    if(state.path)$('iosCode').value=location.origin+state.path;
+  }
+  async function copyAndOpen(input,target,fallback){
+    try{
+      if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(input.value);
+      else{
+        fallback.hidden=false;
+        input.select();
+        input.setSelectionRange(0,input.value.length);
+        if(!document.execCommand('copy'))return;
+      }
+      fallback.hidden=true;
+      if(input.isConnected)location.assign(target);
+    }catch{fallback.hidden=false;input.select();}
+  }
   function action(a, id, t) {
+    if(!locked&&!busy&&d){
+      if(a==='iosCopy')return copyAndOpen($('iosCode'),'/ledger-ping.shortcut',$('iosFallback'));
+      if(['iosIssue','iosCancel','iosStatus'].includes(a))return iosPanel(a.slice(3).toLowerCase());
+    }
     if (locked || !d || busy) return;
     const x = byId(id);
     switch (a) {
@@ -1776,22 +1980,59 @@
             '<p>每归类 10 笔升一级。按现有记录计算，删除或撤销会同步调整。</p>' +
             btn('check', '一起核对'),
         );
+      case 'aiQuick': return showTab(2);
       case 'tab':
-        return showTab(+id);
+        if (id === '1') return location.assign('/home?section=attendance');
+        return showTab(+id || 1);
+      case 'overview': return showTab(0);
       case 'book':
         return showTab(1);
       case 'check':
-        return showTab(1, 'check');
+        reviewFilter='';
+        showTab(1,'check');
+        if(d.scope.autoBatch && d.batchPreview?.length===10 && !ws.guest) return runBatchAI(true);
+        return;
+      case 'reviewFilter':
+        reviewFilter=id;
+        recordsPage=0;
+        $('rows').innerHTML=reviewRows();
+        return;
+      case 'batchPrefs':
+        return modal('AI 分类设置',
+          '<p>先在本地识别商户和常用分类。仅对仍有线索的待分类支出，发送商户或商品摘要、约数金额及小时给外部模型。</p>'+
+          box('batchAI','允许 AI 提供分类建议',d.scope.batchAI)+
+          box('autoBatch','满 10 笔时，进入待核对自动处理一批',d.scope.autoBatch)+
+          '<small>相似消费优先复用历史建议，确认或修改后参与分类记忆。可在「更多操作 → 分类记忆」关闭复用。关闭 AI 分类会停止发送，无法收回已发送的内容。</small>',
+          v=>({action:'prefs',reserve:d.reserve,scope:{...d.scope,batchAI:!!v.batchAI,autoBatch:!!v.autoBatch}}));
+      case 'aiBatch':
+        return modal('确认发送给外部模型', '<small>只发送下列摘要、约数金额和时段。建议需你确认。</small>'+
+          d.batchPreview.map(({values:[name,value,hour]})=>item(name,'约 ¥'+value,hour==null?'':hour+' 时')).join(''),
+          async()=>{close();await runBatchAI()},'生成分类建议');
+      case 'catParent':
+        $('catGrid').innerHTML=categoryGrid('',id);
+        return;
+      case 'editChoice':
+        $('form').elements.category.value=id;
+        $('editSearch').value='';
+        $('editResults').innerHTML='';
+        return;
+      case 'pickCategory':
+        pickerTarget=id;
+        return modal(label(x)+' · '+yen(x.amount),'<input id="categoryQuery" type="search" placeholder="搜索分类，如高铁、地铁、晚餐"><div id="catGrid">'+categoryGrid()+'</div>');
+      case 'chooseCategory': {
+        const [row,category]=JSON.parse(id);
+        return load({action:'batch',changes:[{id:row,category}]});
+      }
       case 'more':
         limit += 40;
         $('rows').innerHTML = rows();
         break;
       case 'add':
-        return add();
+        return add('expense',undefined,id || d.today);
       case 'in':
-        return add('income');
+        return add('income',undefined,id || d.today);
       case 'move':
-        return add('move');
+        return add('move',undefined,id || d.today);
       case 'refund':
         return add('refund', x);
       case 'ask':
@@ -1904,6 +2145,8 @@
               details: '附上最近 8 条明细（含名称）',
               memory: '附上已启用的个人记忆',
               history: '附上最近 3 轮在线对话（可能含私人信息）',
+              batchAI:'允许 AI 分类，向外部模型发送商户或商品摘要、约数金额及小时，每批最多 10 笔。建议需确认。',
+              autoBatch:'满 10 笔时，进入待核对自动发送一批（需开启 AI 分类）',
             })
               .map(
                 ([k, v]) =>
@@ -1995,10 +2238,18 @@
       .catch((e) => msg(e.message));
   });
   document.addEventListener('input', (e) => {
+    if(e.target.id==='editSearch'){
+      const select=$('form').elements.category;
+      const term=e.target.value.trim();
+      const options=[...select.options].filter(o=>o.value!=='keep' && (M.display(o.value)+o.text).includes(term));
+      $('editResults').innerHTML=term?(options.slice(0,12).map(o=>btn('editChoice',o.text.trim(),o.value)).join('')||'没找到，换个关键词试试'):'';
+    }
+    if(e.target.id==='categoryQuery')$('catGrid').innerHTML=categoryGrid(e.target.value);
     if (e.target.id === 'query') {
       q = e.target.value;
       limit = 40;
-      $('rows').innerHTML = rows();
+      recordsPage=0;
+      $('rows').innerHTML = mode==='check'?reviewRows():rows();
     }
   });
   document.addEventListener('submit', (e) => {
@@ -2027,5 +2278,11 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && !locked && !$('modal').open && !replying) load();
   });
-  load();
+  load().then(()=>{
+    const day = new URLSearchParams(location.search).get('day');
+    if (tab === 1 && d && /^\d{4}-\d{2}-\d{2}$/.test(day||'')) {
+      history.replaceState(null,'','/home?section=book');
+      dayPanel(day);
+    }
+  });
 })();

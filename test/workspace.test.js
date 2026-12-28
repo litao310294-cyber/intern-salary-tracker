@@ -43,14 +43,14 @@ test('finance records stay scoped, stale edits fail, and agent consent can be re
   assert.doesNotMatch(JSON.stringify(await admin.request('workspace/export')),/private-demo/);
 });
 
-async function fixture(t, agent) {
+async function fixture(t, agent, shortcutPilot = {}) {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'salary-workspace-'));
   const dir = path.join(base, 'trial');
   const keyFile = path.join(base, 'key');
   let server, origin;
   async function restart() {
     if (server) await new Promise(done => server.close(done));
-    server = createTrial({ dir, keyFile, agent });
+    server = createTrial({ dir, keyFile, agent, shortcutPilot });
     server.listen(0, '127.0.0.1');
     await once(server, 'listening');
     origin = 'http://127.0.0.1:' + server.address().port;
@@ -91,6 +91,21 @@ async function fixture(t, agent) {
   const home = c => path.join(dir, 'workspaces', c.user.id);
   return { dir, admin, invite, client, restart, home };
 }
+
+test('iOS pilot offers only an unexpired iCloud shortcut to registered users', async t => {
+  const id = 'a'.repeat(32);
+  const config = { IOS_PROBE_SHORTCUT_ID: id, IOS_PROBE_EXPIRES: new Date(Date.now()+60000).toISOString() };
+  const { admin, restart, invite } = await fixture(t, undefined, config);
+  const friend = await invite('tester');
+  assert.equal((await friend.request('mail/status')).iosProbe.url, 'https://www.icloud.com/shortcuts/' + id);
+  config.IOS_PROBE_SHORTCUT_ID = id + '?extra';
+  await restart();
+  assert.equal((await admin.request('mail/status')).iosProbe, undefined);
+  config.IOS_PROBE_SHORTCUT_ID = id;
+  config.IOS_PROBE_EXPIRES = '2000-01-01T00:00:00Z';
+  await restart();
+  assert.equal((await admin.request('mail/status')).iosProbe, undefined);
+});
 
 test('income book is isolated per account, persists and rejects stale writes from another device', async t => {
   const { admin, invite, client, restart } = await fixture(t);
@@ -264,4 +279,192 @@ test('cloud HTTP origin requires opt-in, sets non-Secure cookie, enforces Host/O
     { Host: '198.51.100.10:17525', Cookie: cookie, 'Sec-Fetch-Site': 'cross-site', 'X-Workspace': csrf },
     { monthlyBudget: 999 });
   assert.equal(crossSite.status, 403);
+});
+
+test('管理员降权仅限当前设备，重启后保持，验证密码后恢复',async t=>{
+  const {admin,client,invite,restart}=await fixture(t);
+  const second=client();
+  await second.request('account/login',{username:'manager',password:admin.password});
+  const normal=await invite('standard_user');
+  const {meter}=await admin.request('account/admin');
+  assert.equal(meter.settings.siteDay,5);
+  await admin.request('account/aiBudget',{...meter.settings,siteDay:4});
+  await admin.request('account/pauseAI',{id:normal.user.id,paused:true});
+  await admin.request('account/aiFactor',{id:normal.user.id,factor:2});
+  await admin.request('account/userView',{});
+  assert.equal(admin.user.role,'user');
+  await restart();
+  for(const path of ['account/admin','account/meter']) await admin.request(path,undefined,403);
+  for(const path of ['account/aiBudget','account/invite','account/delete','account/pauseAI']) await admin.request(path,{},403);
+  await normal.request('account/returnAdmin',{password:normal.password},403);
+  await admin.request('account/returnAdmin',{password:'wrong'},403);
+  await admin.request('finance');
+  const m=await second.request('account/meter');
+  assert.equal(m.factors[normal.user.id],2);assert.equal(m.settings.siteDay,4);assert.deepEqual(m.paused,[normal.user.id]);
+  await admin.request('account/returnAdmin',{password:admin.password});
+  await admin.request('account/admin');
+  await admin.request('account/logout',{});
+  await admin.request('account/meter',undefined,401);
+});
+
+test('batch suggestions require separate permission, respect the preview and survive restart without changing the ledger',async t=>{
+  const calls=[];
+  const {admin,invite,restart,client}=await fixture(t,{chat:async()=>{},classify:async(id,rows)=>{
+    calls.push(rows);
+    return {status:200,data:{codes:rows.map((_,i)=>i?'food:lunch':'unknown')}};
+  }});
+  const u=await invite('batchOwner');
+  const guest=client();
+  await guest.request('account/guest',{});
+  await guest.request('agent/classify',{},403);
+  const rows=Array.from({length:11},(_,i)=>({date:'2026-12-01',type:'expense',account:'cash',amount:1523+i,label:'蓝海工坊'+i+' 13800000000',category:'unknown'}));
+  rows.push({...rows[0],label:'微信支付-扫码付款',amount:1900});
+  rows.push({...rows[0],label:'铁路12306',amount:2100});
+  let data=await u.request('finance',{action:'add',revision:0,rows});
+  assert.equal(data.batchPreview.length,0);
+  await u.request('agent/classify',{revision:data.revision},403);
+  const prefs=async scope=>u.request('finance',{action:'prefs',reserve:0,revision:data.revision,scope});
+  data=await prefs({batchAI:true});
+  const payload=()=>({revision:data.revision,keys:data.batchPreview.map(i=>i.key)});
+  assert.equal(data.batchPreview.length,10);
+  await u.request('agent/classify',{...payload(),auto:true},403);
+  await u.request('agent/classify',{...payload(),keys:[]},409);
+  data=await prefs({batchAI:true,autoBatch:true});
+  assert.equal((await u.request('agent/classify',{...payload(),auto:true})).count,9);
+  await u.request('agent/classify',payload(),409);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].length,10);
+  assert(!JSON.stringify(calls).match(/13800000000|扫码|12306|2026-/));
+  await restart();
+  data=await u.request('finance');
+  assert.equal(data.hints.filter(h=>h.reason.startsWith('AI')).length,9);
+  assert.equal(data.batchPreview.length,1);
+  assert(data.entries.every(x=>x.override==='unknown'));
+  assert.equal((await admin.request('finance')).hints.length,0);
+  await u.request('agent/classify',{...payload(),auto:true},409);
+  await u.request('agent/classify',payload());
+  assert.equal(calls.length,2);
+  data=await prefs({});
+  assert.equal(data.hints.length,0);
+  await u.request('agent/classify',payload(),403);
+});
+
+test('transport subcategories respect manual choices, transfers and conflicting descriptions',()=>{
+  const M=require('../public/money');
+  for(const [merchant,code] of [['铁路12306','transport:rail'],['哈罗单车','transport:bike'],['哈啰顺风车','transport:ride'],['哈啰出行','transport'],['哈囉','transport'],['单号12306012','unknown'],['12306订餐','unknown']]){
+    const x={kind:'debit',merchant};
+    assert.equal(M.classify(x).code,code);
+    assert.equal(M.classify({...x,override:'food:dinner'}).code,'food:dinner');
+    assert.equal(M.classify({...x,override:'unknown',skipLearning:true}).code,'unknown');
+    assert.equal(M.classify({...x,kind:'refund'}).code,'refund');
+  }
+  assert.equal(M.classify({kind:'debit',override:'unknown',product:'铁路１２３０６'}).code,'transport:rail');
+});
+
+test('batch model accepts only numbered choices, charges once and never retries a failed call',async()=>{
+  const {createAgent}=require('../multi/agent');
+  const settlements=[];
+  let output='[1,0]';
+  const agent=createAgent({env:{AGENT_API_KEY:'fake'},meter:{route:()=>null,reserve:(id,model,purpose)=>{
+    assert.equal(purpose,'批量分类');
+    return (data,ok)=>settlements.push(ok);
+  }},fetchImpl:async()=>({ok:!!output,json:async()=>({choices:[{message:{content:output}}]})})});
+  const run=()=>agent.classify('owner',[['商店一',10,12],['商店二',22,16]]);
+  assert.deepEqual((await run()).data.codes,['food','unknown']);
+  for(output of ['[1]','[1,-1]','[1,"salary"]',''])assert.equal((await run()).status,502);
+  assert.deepEqual(settlements,[true,true,true,true,false]);
+});
+
+test('account learns earlier AI suggestions as hints only, respects corrections, revisions and consent',async t=>{
+  const calls=[];
+  const {admin,invite,restart}=await fixture(t,{chat:async()=>{},classify:async(id,rows)=>{
+    calls.push(rows);
+    return {status:200,data:{codes:rows.map(()=> 'food:lunch')}};
+  }});
+  const u=await invite('memoryOwner');
+  let data=await u.request('finance');
+  const save=async body=>data=await u.request('finance',{revision:data.revision,...body});
+  const row=(day,extras={})=>({date:'2026-12-0'+day,type:'expense',account:'cash',time:'12:15',amount:1350,
+    label:'云霞工坊',origin:'ali',merchant:'云霞工坊',channel:'支付宝',category:'unknown',...extras});
+  const get=day=>data.entries.find(x=>x.date.endsWith('0'+day));
+  const hint=day=>data.hints.find(h=>h.id===get(day).id);
+  const edit=(day,category)=>save({action:'batch',changes:[{id:get(day).id,category}]});
+  await save({action:'prefs',reserve:0,scope:{batchAI:true}});
+  await save({action:'add',rows:[row(1)]});
+  await u.request('agent/classify',{revision:data.revision,keys:data.batchPreview.map(x=>x.key)});
+  await restart();
+  await save({action:'add',rows:[row(2),row(3)]});
+  assert.equal(data.batchPreview.length,0);
+  assert.equal(hint(1).source,'ai');
+  assert.equal(hint(2).source,'ai-memory');
+  assert.equal(hint(3).source,'ai-memory');
+  assert.equal(data.aiMemory.reused,2);
+  assert(!data.entries.some(x=>x.learned||x.confirmed));
+  await save({action:'autoClassify',enabled:false});
+  assert.equal(data.batchPreview.length,2);
+  assert(!hint(2));
+  await save({action:'undo'});
+  assert.equal(hint(2).code,'food:lunch');
+  await edit(1,'food:lunch');
+  assert.equal(data.aiMemory.accepted,1);
+  assert.equal(hint(2).source,'confirmed');
+  await edit(1,'shopping');
+  assert.equal(data.aiMemory.accepted,0);
+  assert.equal(data.aiMemory.corrected,1);
+  assert.equal(hint(2).code,'shopping');
+  await edit(2,'shopping');
+  assert.equal(get(3).learned.code,'shopping');
+  assert.equal(get(3).learned.count,2);
+  assert.equal(data.hints.length,0);
+  await edit(2,'food:lunch');
+  assert(get(3).categoryReview);
+  assert(!get(3).learned && !hint(3));
+  await save({action:'undo'});
+  assert.equal(get(3).learned.code,'shopping');
+  await save({action:'prefs',reserve:0,scope:{}});
+  assert(!data.aiMemory && !data.batchPreview.length);
+  assert.equal(get(3).learned.code,'shopping');
+  assert.equal(calls.length,1);
+  await admin.request('finance',{revision:0,action:'prefs',reserve:0,scope:{batchAI:true}});
+  const other=await admin.request('finance',{revision:1,action:'add',rows:[row(4)]});
+  assert.equal(other.batchPreview.length,1);
+  assert.equal(other.hints.length,0);
+});
+
+test('AI memory rejects changed amount, product, time, channel, merchant, earlier dates, generic QR and duplicate candidates',async t=>{
+  const {createClassifier}=require('../multi/classifier');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'learn-ai-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const c=createClassifier(dir);
+  const row={kind:'debit',amount:900,date:'2026-12-02',merchant:'蓝海工坊',channel:'支付宝',label:'快捷支付',time:'12:00',id:'a'};
+  const view=entries=>({scope:{batchAI:true},revision:1,issues:[],duplicates:[],hints:[],entries});
+  const data=view([row]);
+  const keys=c.list(data).map(x=>x.key);
+  const agent={classify:async()=>({status:200,data:{codes:['food:lunch']}})};
+  assert.equal((await c.run(data,{revision:1,keys},agent,'owner')).status,200);
+  for(const changes of [{amount:901},{time:'18:00'},{product:'不同商品'},{channel:'微信支付'},{merchant:'云霞工坊'},
+    {date:'2026-12-01'},{date:'2026-12-02'},{merchant:'扫码付款'}]){
+    const next={...row,id:'b',date:'2026-12-03',...changes};
+    const v=view([next,row].sort((a,b)=>b.date.localeCompare(a.date)));
+    c.list(v);
+    assert(!v.hints.some(h=>h.id==='b'));
+  }
+  const suspect=view([{...row,id:'b',date:'2026-12-03'},row]);
+  suspect.duplicates=[['a','z']];
+  c.list(suspect);
+  assert.equal(suspect.hints.length,0);
+});
+test('iOS connectivity test stays separate from ledger and other accounts',async t=>{
+ const {admin,client,invite}=await fixture(t);
+ const b=await invite('otherios');
+ const phone=client();
+ const path=(await admin.request('ios/test',{action:'issue'})).path.slice(5);
+ await phone.request(path,{ping:'ok',notice:'invalid'},400);
+ assert.equal((await admin.request('ios/test',{action:'status'})).seen,0);
+ await phone.request(path,{ping:'ok'});
+ assert.ok((await admin.request('ios/test',{action:'status'})).seen);
+ assert.deepEqual(await b.request('ios/test',{action:'status'}),{});
+ assert.deepEqual((await admin.request('mail/status')).entries,[]);
+ await admin.request('ios/test',{action:'cancel'});
+ await phone.request(path,{ping:'ok'},410);
 });

@@ -346,31 +346,6 @@ progress {
     transition: transform 0.15s ease;
   }
 }
-.calendar {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  text-align: center;
-  align-items: center;
-}
-.calendar button {
-  padding: 4px;
-  min-height: 34px;
-}
-.calendar .mid {
-  background: #ace0ca;
-  color: #114839;
-}
-.calendar .hot {
-  background: #096c55;
-  color: white;
-}
-.calendar .cool {
-  background: #eef8f5;
-}
-.calendar .empty {
-  opacity: 0.52;
-}
 .petLine {
   display: flex;
   align-items: center;
@@ -487,12 +462,11 @@ dialog,.importTools{background:var(--dialog-bg)}
 button,input,select,textarea,.btn{background:var(--input-bg);border-color:var(--edge)}
 input,select,textarea,option{color:var(--ink)}
 option{background:var(--card-solid)}
-.primary,.logo,.mine,.calendar .hot{background:var(--accent);color:var(--accent-ink)}
+.primary,.logo,.mine{background:var(--accent);color:var(--accent-ink)}
 #nav button:not(.on){background:transparent;color:var(--ink-2)}
 h1,header a,#status{text-shadow:0 1px 5px var(--text-halo)}
 small,.muted,#status{color:var(--ink-2)}
-.tip,.msg:not(.mine),.calendar .cool{background:var(--soft)}
-.calendar .mid{background:var(--accent-soft);color:var(--ink)}
+.tip,.msg:not(.mine){background:var(--soft)}
 .danger,#error{color:var(--danger)}
 .hero{background:linear-gradient(115deg,color-mix(in srgb,var(--accent) 58%,#071326) 0%,color-mix(in srgb,var(--accent) 66%,transparent) 100%);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);text-shadow:0 1px 4px #07132688}
 .hero small{color:white}
@@ -502,3 +476,47 @@ small,.muted,#status{color:var(--ink-2)}
 .skins img{width:100%;height:76px;object-fit:cover;object-position:70% 16%;border-radius:8px}
 .skins button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
 @media(max-width:480px){header .bar{gap:4px}header button{padding:6px;min-height:36px}header .shell{font-size:15px}#guest{font-size:10px;max-width:50px}}
+
+
+
+.book-options {margin:12px 0;align-items:start;gap:10px}
+.book-options summary {cursor:pointer;text-align:right;color:var(--green);padding:10px}
+.book-options .actions {justify-content:flex-end}
+.ledger-summary .stats {grid-template-columns:1fr 1fr}
+.ledger-summary button {background:transparent;color:inherit;border:1px solid currentColor}
+
+.ledger-summary.hero {color:var(--ink);background:transparent;box-shadow:none;text-shadow:0 1px 6px var(--text-halo);padding:4px 6px;backdrop-filter:none;-webkit-backdrop-filter:none}
+.ledger-summary.hero:before {display:none}
+.ledger-summary.hero small {color:var(--ink-2)}
+.ledger-summary.hero button {background:var(--card);border-color:var(--edge);font-size:12px;padding:5px 10px;min-height:32px}
+.ledger-summary .stats {margin-top:6px;padding:10px 14px;background:var(--card);border-radius:16px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.ledger-summary .stats div+div {border-left:1px solid var(--edge);padding-left:14px}
+@media(max-width:480px){#guest {font-size:10px;max-width:48px} #nav button {font-size:11px}}
+
+.myList > button,.myList > a.btn{width:100%;display:flex;justify-content:space-between;padding:12px 0;border:0;border-bottom:1px solid var(--edge);background:none;color:var(--ink);border-radius:0;font-weight:500}
+.myList > :last-child{border-bottom:0}
+.myList > :is(button,a)::after{content:'›';color:var(--ink-2)}
+.talkPanel summary{margin:12px 0;color:var(--ink-2);font-size:13px;cursor:pointer}
+.talkPanel #chat{min-height:24dvh}
+.talkPanel #talk{margin-bottom:12px}
+
+.review {width:100%;min-width:0;max-width:780px;margin-inline:auto}
+.review .row h2 {margin:0}
+#content:has(.review) {grid-template-columns:minmax(0,1fr)}
+#content:has(.review) .book-options {width:100%;max-width:780px;margin:0 auto}
+#content:has(.review) details[open] {max-width:60%}
+.review .row {flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.review-tabs,.review-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.review-row {padding:14px 0;border-bottom:1px solid var(--edge)}
+.review-row:last-child {border:0}
+.review-row small {display:block;line-height:1.5;overflow-wrap:anywhere}
+.review-row button.review-open {display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:none;color:var(--ink);font-size:16px;min-height:32px;padding:0;font-weight:600}
+.review-open span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.review-open b {white-space:nowrap}
+.review-actions button,.review-tabs button,.cat-group button,.review .row button {font-size:13px;min-height:38px;padding:6px 10px}
+.review-actions button,.cat-group button {flex:1;min-width:0;overflow-wrap:anywhere}
+.review-tabs button.selected,.review-actions button.suggested {color:white;background:var(--green);border-color:var(--green)}
+.cat-group {margin:12px 0}
+.cat-group>div {margin-top:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:6px}
+#categoryQuery {position:sticky;top:0;z-index:1;background:var(--card)}
+@media(max-width:480px){.review-actions button {padding:5px 2px}.review-actions {gap:4px}.review-row {padding:12px 0}.review-actions button:last-child {flex:1.25}}

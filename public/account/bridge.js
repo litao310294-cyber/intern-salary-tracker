@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const encoded = document.currentScript.dataset.context;
-  const { csrf, username, guest, imageScope } = JSON.parse(new TextDecoder().decode(
+  const { csrf, username, guest, imageScope, admin, canReturn } = JSON.parse(new TextDecoder().decode(
     Uint8Array.from(atob(encoded), char => char.charCodeAt(0))));
   document.currentScript.removeAttribute('data-context');
   let invalid = false;
@@ -22,7 +22,7 @@
     }
     return res;
   }
-  window.salaryWorkspace = Object.freeze({ username, guest, request, imageScope });
+  window.salaryWorkspace = Object.freeze({ username, guest, request, imageScope, admin, canReturn });
   if ('BroadcastChannel' in window) {
     const channel = new BroadcastChannel('salary-identity');
     channel.onmessage = expire;
@@ -32,7 +32,7 @@
     if (!document.hidden) request('/api/mail/pet', { headers: { 'X-Salary-Mail': '1' } }).catch(() => {});
   });
   document.addEventListener('DOMContentLoaded', () => {
-    if(location.pathname==='/home') return;
+    if(location.pathname==='/home' && !document.getElementById('bankView')) return;
     const home=document.createElement('a');
     home.href='/home';home.textContent='综合账本';
     if(location.pathname==='/payroll'){document.querySelector('nav .logo').href='/home';return;}

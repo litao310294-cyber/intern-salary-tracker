@@ -106,13 +106,13 @@ function describe(state,month,input) {
   for (const r of state.receipts) if (r.source) used.set(r.source,(used.get(r.source)||0)+r.amount);
   const bank = sources(input);
   const available = bank.map(b=>({...b, left:b.amount-(used.get(b.id)||0)})).filter(b=>b.left>0);
-  const templates = [...new Map(state.jobs.slice().reverse().map(j=>[JSON.stringify([j.name,j.unit,j.rate]),{
+  const templates = [...new Map(state.jobs.filter(j=>!j.sourceId).slice().reverse().map(j=>[JSON.stringify([j.name,j.unit,j.rate]),{
     name:j.name, unit:j.unit, rate:j.rate
   }])).values()].slice(0,12);
   for (const r of view.receipts) {
     if (r.source && !bank.some(b=>b.id===r.source && b.amount>=used.get(b.id))) r.review = true;
   }
-  return {...view, skin:input.settings?.skin || 'chatgpt', templates, revision:state.revision, available};
+  return {...view, incomeSources:state.incomeSources||[], skin:input.settings?.skin || 'chatgpt', templates, revision:state.revision, available};
 }
 function apply(state,month,body,input) {
   check(validMonth(month) && body && typeof body === 'object');
@@ -122,7 +122,40 @@ function apply(state,month,body,input) {
   const isDay = date => before.days.some(d=>d.date===date);
   const scoped = (items,id) => items.some(i=>i.id===id);
   const {action,id} = body;
-  if(action==='adjust'){
+  if (action==='source') {
+    const unitMap={monthly:'月',daily:'天',hourly:'小时',project:'项',commission:'元业绩'};
+    const kind=body.kind;
+    check(['monthly','daily','hourly','piece','project','commission'].includes(kind),'请选择计薪方式');
+    const name=text(body.name);
+    const rate=money(body.rate,true);
+    if (kind==='commission') check(rate<=10000,'提成比例不能超过 100%');
+    const unit=kind==='piece'?text(body.unit,6):unitMap[kind];
+    const sources=next.incomeSources??=[];
+    check(!sources.some(x=>x.name===name&&x.id!==id),'来源名称已使用');
+    const source={id:id||randomUUID(),name,kind,unit,rate};
+    if(id){
+      const i=sources.findIndex(x=>x.id===id);
+      check(i>=0 && sources[i].kind===kind,'只能调整名称和单价，历史收入按原单价保留');
+      sources[i]=source;
+    } else {
+      check(sources.length<100,'最多保留 100 个收入来源');
+      sources.push(source);
+    }
+  } else if(action==='archiveSource') {
+    check(next.incomeSources?.some(x=>x.id===id),'找不到收入来源');
+    next.incomeSources=next.incomeSources.filter(x=>x.id!==id);
+  } else if(action==='earn'){
+    const source=next.incomeSources?.find(x=>x.id===id);
+    check(source && isDay(body.date),'请选择本月日期和有效来源');
+    const {kind,name,rate,unit}=source;
+    const qty=money(body.quantity,true);
+    if(kind==='monthly') check(qty===100 && !before.jobs.some(j=>j.sourceId===id),'本月已经登记过这份月薪');
+    if(kind==='hourly') check(qty+before.jobs.filter(j=>j.date===body.date && j.kind==='hourly').reduce((n,j)=>n+j.quantity,0)<=2400,'同一天按小时登记不能超过 24 小时');
+    if(kind==='daily') check(qty<=100 && qty+before.jobs.filter(j=>j.date===body.date && j.sourceId===id).reduce((n,j)=>n+j.quantity,0)<=100,'同一来源每天最多 1 天');
+    check(Number.isSafeInteger(qty*rate),'金额过大');
+    const total=money(Math.round(qty*rate/(kind==='commission'?10000:100)),true);
+    next.jobs.push({id:randomUUID(),date:body.date,sourceId:id,kind,name,unit,rate,quantity:qty,total});
+  } else if(action==='adjust'){
     const {kind,date}=body;
     check(isDay(date)&&['hourly','overtime','bonus','deduction','insurance','tax','late'].includes(kind));
     const rate=money(body.rate,true);
@@ -165,6 +198,7 @@ function apply(state,month,body,input) {
     check(Number.isSafeInteger(quantity*rate),'合计过大');
     const total = money(Math.round(rate*quantity/100),true);
     check(!id || scoped(before.jobs,id),'未找到本月记录');
+    check(!id || !before.jobs.find(j=>j.id===id).sourceId,'按来源登记的收入请删除后重新登记');
     const job = {id:id||randomUUID(),date,name:text(body.name),unit:text(body.unit,6),rate,quantity,total};
     if (id) next.jobs[next.jobs.findIndex(j=>j.id===id)] = job;
     else next.jobs.push(job);

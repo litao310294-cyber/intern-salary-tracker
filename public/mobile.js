@@ -92,6 +92,8 @@
 
   const SVG = {
     看账: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v2"/><path d="M3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 12h-4a2 2 0 0 0 0 4h4v-4Z"/>',
+    'AI 伙伴': '<path d="M3 12Q11 11 12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12Z"/>',
+    收入: '<path d="M3 20H21M5 16V11M12 16V7M19 16V3"/>',
     打卡: '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
     我的: '<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>',
     sync: '<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/>',
@@ -193,10 +195,11 @@
     return `${pad(Math.floor(s / 3600))}:${pad(Math.floor((s % 3600) / 60))}:${pad(s % 60)}`;
   }
 
-  const initialTab = Number(new URLSearchParams(location.search).get('tab'));
+  const unified = window.salaryWorkspace && new URLSearchParams(location.search).get('section') === 'attendance';
+  const initialTab = unified ? 1 : Number(new URLSearchParams(location.search).get('tab'));
   let active = false, tab = [0, 1, 2].includes(initialTab) ? initialTab : 0;
   let period = '本月', ledgerOffset = 0, day = '', filter = '全部', major = '', minor = '', catAll = false, limit = 40;
-  let ledgerView = 'list', heatDay = '', searchOpen = false, searchQuery = '', rememberRule = false;
+  let ledgerView = new URLSearchParams(location.search).get('calendar') === '1' ? 'heat' : 'list', heatDay = '', searchOpen = false, searchQuery = '', rememberRule = false;
   const skippedIds = new Set();
   let calExpanded = false, offset = 0, month = false, cloud = false, busy = false, version = '', lastDay = '', generation = 0;
   let queue = [], index = 0, editing, revision, focusDay, sheetSign = 1, toastTimer, frameTimer;
@@ -1467,6 +1470,10 @@
 
       <div class="m-section-label">自动看账与提醒</div>
       <div class="m-list-card">
+        ${data.iosProbe?.expires > Date.now() && /iPhone|iPad/.test(navigator.userAgent) ? `<a class="m-list-row" style="text-decoration:none" href="${esc(data.iosProbe.url)}" rel="noreferrer">
+          <div><span class="m-list-title">添加银行快捷指令 · 联通测试</span>
+          <span class="m-list-sub">iOS 27 · 添加后开启自动化，仅测试连接，不入账</span></div>
+          <span class="m-list-val">添加${icon('chevR')}</span></a>` : ''}
         <div class="m-list-row">
           <div>
             <span class="m-list-title">${data.guest ? '模拟账本' : data.connected ? '招行邮件同步 · 已连接' : data.inboundEnabled && data.inboundAddress ? '招行自动收信 · 专属邮箱已就绪' : '招行邮件同步 · ' + (data.cached ? '离线' : '未连接')}</span>
@@ -1509,7 +1516,11 @@
 
     const prevScroll = find('.filters')?.scrollLeft;
     area.innerHTML = [ledger, workplace, profile][tab]();
-    if (window.salaryWorkspace && tab !== 2) {
+    if (unified) {
+      find('.m-agent-fab').hidden = true;
+      find('.m-tabbar').innerHTML = [['book','看账'],['attendance','打卡'],['ai','AI 伙伴'],['income','收入'],['me','我的']].map(([key,name]) =>
+        '<button type="button" class="m-tab'+(key==='attendance'?' active':'')+'" data-act="section" data-val="'+key+'">'+icon(name)+'<span>'+name+'</span></button>').join('');
+    } else if (window.salaryWorkspace && tab !== 2) {
       area.insertAdjacentHTML('afterbegin', '<button class="m-payroll-link" data-act="home"><strong>综合账本 · 记一笔</strong><b>›</b></button><button type="button" class="m-payroll-link" data-act="payroll"><span><strong>收入簿</strong><small>月薪请假 · 课时计件 · 核对到账</small></span><b>›</b></button>');
     }
     if (prevScroll && find('.filters')) find('.filters').scrollLeft = prevScroll;
@@ -1626,7 +1637,7 @@
     openSheet(
       `${dateLabel(key)}${key === today() ? ' · 今天' : ''}`,
       `<p class="m-sheet-sub">${lunar.fullText ? '农历' + esc(lunar.fullText) + ' · ' : ''}${esc(dayType)} · 当日收入 ${wagePlain(metrics.grossPay)}</p>
-      ${dayActionHtml}
+      ${unified && key > today() ? '<small>未来日期暂不能打卡</small>' : dayActionHtml}
       ${extraSection}
       <div class="m-sheet-footer-link">
         <span>这天银行支出 <b>${amountPlain(daySpend)}</b></span>
@@ -1986,7 +1997,10 @@
     }
     const rec = attendance.getDayRecord(key);
     if (part) attendance.changeShift(rec, part);
-    await write('day', { date: key, ...rec, ...values, updatedAt: new Date().toISOString() });
+    if (unified && key !== today()) {
+      for (const half of ['am','pm']) if (!latest.records[key]?.[half]) rec[half+'Time'] = '';
+    }
+    await write('day', { date: key, ...rec, ...values, ...(unified ? {expectedVersion:latest.records[key]?.updatedAt || ''} : {}), updatedAt: new Date().toISOString() });
   }
 
   async function guard(operation) {
@@ -2140,6 +2154,10 @@
     }
     guard(async () => {
       switch (act) {
+        case 'section':
+          if (val === 'attendance') return scrollTo(0,0);
+          if (attendance.privacy) return notify('请先退出隐私模式');
+          return location.assign('/home?section='+val);
         case 'tab': tab = Number(val); scrollTo(0, 0); break;
         case 'mailTail': bank.selectTail(val); resetList(); break;
         case 'mailSetup': location.assign('/account#mail'); return;
@@ -2240,6 +2258,8 @@
         case 'calendar': month = val === 'month'; offset = 0; break;
         case 'date': return dateSheet(val);
         case 'viewday':
+          if (unified && attendance.privacy) return notify('请先退出隐私模式');
+          if (unified) return location.assign('/home?section=book&day='+encodeURIComponent(val));
           sheet.close();
           day = val;
           period = '指定日';
@@ -2277,6 +2297,7 @@
         case 'obstep': return onboardingSheet(Number(val));
         case 'obonlyledger':
           await write('settings', { onboardingCompleted: true });
+          if (unified) return location.assign('/home?section=book');
           tab = 0;
           render();
           return onboardingSheet(3);
@@ -2306,6 +2327,8 @@
           return;
         }
         case 'alertgo': {
+          if (val === 'budget' && unified) return budgetSheet();
+          if (val === 'ledger' && unified) return location.assign('/home?section=book');
           if (val === 'budget') { tab = 0; render(); return budgetSheet(); }
           if (val === 'payroll') return location.assign(attendance.privacy ? '/payroll?private=1' : '/payroll');
           if (val === 'ledger') { tab = 0; scrollTo(0, 0); break; }
@@ -2343,7 +2366,7 @@
     if (!['desktop', 'mobile'].includes(pref)) {
       if (!window.salaryWorkspace) try { pref = localStorage.getItem('salary_view_pref'); } catch {}
     }
-    const enabled = pref === 'mobile' || (pref !== 'desktop' && media.matches);
+    const enabled = unified || pref === 'mobile' || (pref !== 'desktop' && media.matches);
     back.hidden = enabled || !media.matches;
     if (active === enabled) return;
     active = enabled;

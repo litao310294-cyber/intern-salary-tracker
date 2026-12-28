@@ -10,6 +10,7 @@ const { createMemory } = require('./multi/memory');
 const { createPayroll, InputError } = require('./multi/payroll');
 const {createFinance}=require('./multi/finance');
 const Money=require('./public/money');
+const {createClassifier} = require('./multi/classifier');
 const { createAgent } = require('./multi/agent');
 const {
   headers: mailHeaders, isNotice, isForwardedNotice, stripQuotes,
@@ -87,8 +88,10 @@ function verifyInboundSignature(secret, ts, bodyBuf, sigHex, maxSkewMs = 300_000
   return expected.length === got.length && crypto.timingSafeEqual(expected, got);
 }
 
-function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false, agent: agentOpts, inboundMail: inboundOpts }) {
-  const agent = agentOpts?.chat ? agentOpts : createAgent(agentOpts);
+function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false, agent: agentOpts, inboundMail: inboundOpts, shortcutPilot = process.env }) {
+  // Only distribute a reviewed public connectivity test. Never embed account tokens.
+  const pilotId = shortcutPilot.IOS_PROBE_SHORTCUT_ID || '';
+  const pilotEnd = Date.parse(shortcutPilot.IOS_PROBE_EXPIRES || '');
   const inboundDomain = String(inboundOpts?.domain ?? process.env.INBOUND_MAIL_DOMAIN ?? '').trim().toLowerCase();
   const inboundSecret = String(inboundOpts?.secret ?? process.env.INBOUND_MAIL_SECRET ?? '');
   const inboundMaxSkewMs = Number(inboundOpts?.maxSkewMs ?? 300_000);
@@ -132,6 +135,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
   const accounts = createAccounts({
     dir, secure,
     onRevoke(id) {
+      accounts.ios.revoke(id);
       release(id);
       if (accounts.listIds().includes(id)) resume(id);
     },
@@ -145,12 +149,17 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       getClientAddress: req => req.headers['x-forwarded-for']?.split(',').at(-1).trim() || req.socket.remoteAddress
     } : {})
   });
+  const pings=new Map();
+  function clearPings(){
+    for(const [id,entry] of pings)if(entry.expires<=Date.now())pings.delete(id);
+  }
+  const agent = agentOpts?.chat ? agentOpts : createAgent({...agentOpts, meter:accounts.meter});
   function workspace({ id, guest }) {
     if (!active.has(id)) {
       const home = workspacePath(id);
       const perUser = crypto.hkdfSync('sha256', key, id, 'salary-trial/mail/v1', 32);
       const service = createWorkspace({ dir: home, hosted: true, guest, key: Buffer.from(perUser) });
-      active.set(id, { ...service, memory: createMemory(home), finance:createFinance(home), payroll: createPayroll(home) });
+      active.set(id, { ...service, memory: createMemory(home), finance:createFinance(home), classifier:createClassifier(home), payroll: createPayroll(home) });
     }
     return active.get(id);
   }
@@ -242,8 +251,28 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     const here = hasOrigin ? origin : 'http://' + host;
     const local = ['127.0.0.1:', 'localhost:'].some(prefix => host === prefix + req.socket.localPort);
     const hostOk = hasOrigin ? host === expectedHost : local;
+    const iosReady = origin === 'https://ledger.crestkit.cn' && hostOk && (req.socket.encrypted ||
+      (trustProxy && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+       req.headers['x-forwarded-proto']==='https'));
+    if (req.url==='/api/ios/notice' && req.method==='POST') {
+      if (!iosReady || req.headers.cookie || req.headers.origin) return json(res,403,{ok:false});
+      if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) return json(res,415,{ok:false});
+      const status=accounts.ios.accept(await memoryBody(req,1024),workspace);
+      return json(res,status,{ok:status===200});
+    }
     if (req.method === 'GET' && req.url === '/api/health' && (local || (hasOrigin && host === expectedHost))) {
       return json(res, 200, { status: 'ok', app: 'salary-tracker', multiuser: true });
+    }
+    if(req.url.startsWith('/api/ios/ping/')){
+      if(!hostOk||req.method!=='POST'||!/^application\/json(?:;|$)/i.test(req.headers['content-type']||'')||
+        !/^\/api\/ios\/ping\/[a-f0-9]{48}$/.test(req.url))return json(res,400,{ok:false});
+      const body=await memoryBody(req,80);
+      if(body?.ping!=='ok'||Object.keys(body).length!==1)return json(res,400,{ok:false});
+      clearPings();
+      const item=pings.get(hash(req.url.slice(-48)));
+      if(!item)return json(res,410,{ok:false});
+      if(!item.seen){item.seen=Date.now();item.expires=Date.now()+3600000;}
+      return json(res,200,{ok:true});
     }
     const reqOrigin = req.headers.origin;
     const sfs = req.headers['sec-fetch-site'];
@@ -273,8 +302,24 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     if (req.method !== 'GET' && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
       return json(res, 415, { error: '需要 JSON 请求' });
     }
+    if (req.method === 'GET' && ['/admin','/admin/'].includes(name)) {
+      res.writeHead(303,{Location:'/account#admin'});
+      return res.end();
+    }
     if (req.method === 'GET' && ['/account', '/account/', '/login'].includes(name)) {
       return asset(res, '/account/account.html');
+    }
+    if (req.method === 'GET' && name === '/banks24.shortcut') {
+      res.writeHead(303, { Location: '/guide#banks' });
+      return res.end();
+    }
+    if (req.method === 'GET' && ['/bankpick.shortcut','/ledger-ios.shortcut','/ledger-ping.shortcut'].includes(name)) {
+      const file = path.join(PUBLIC, name.slice(1));
+      if (!fs.existsSync(file)) return json(res, 404, { error: '测试文件尚未发布' });
+      const payload = fs.readFileSync(file);
+      res.writeHead(200, { 'Content-Type': 'application/octet-stream',
+        'Content-Disposition': 'attachment; filename="' + name.slice(1) + '"', 'Content-Length': payload.length });
+      return res.end(payload);
     }
     if (req.method === 'GET' && ['/guide', '/guide/'].includes(name)) {
       return asset(res, '/guide.html');
@@ -289,16 +334,21 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
         return res.end();
       }
       if (req.method !== 'GET') return json(res, 405, { error: '请求方法错误' });
-      if (name === '/' || name === '/index.html' || name === '/home' || name === '/payroll') {
+      if (['/', '/index.html', '/classic'].includes(name)) {
+        const target = new Map([['0','book'],['1','attendance'],['2','me']]).get(url.searchParams.get('tab'));
+        res.writeHead(303, { Location: target ? '/home?section=' + target : '/home' });
+        return res.end();
+      }
+      if (name === '/home' || name === '/payroll') {
         // Pin the document to its initial session, including on cookie replacement in other tabs.
         const context = Buffer.from(JSON.stringify({ csrf: user.csrf, username: user.username,
-          guest: user.guest, imageScope: hash(user.csrf) })).toString('base64');
+          guest: user.guest, admin:user.role==='admin', canReturn:!!user.canReturn, imageScope: hash(user.csrf) })).toString('base64');
         const tag = '<script src="/account/bridge.js" data-context="' + context + '"></script>';
         res.writeHead(200, { 'Content-Type': responseTypes['.html'] });
-        return res.end((name === '/home' ? homePage : name === '/payroll' ? payrollPage : page).replace('<head>', '<head>' + tag));
+        return res.end((name === '/payroll' ? payrollPage : url.searchParams.get('section') === 'attendance' ? page : homePage).replace('<head>', '<head>' + tag));
       }
       if (name === '/bank.html') {
-        res.writeHead(303, { Location: '/?tab=0#ledger' });
+        res.writeHead(303, { Location: '/home?section=book' });
         return res.end();
       }
       if (/\.html$/i.test(name)) return json(res, 404, { error: '页面不存在' });
@@ -313,6 +363,30 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     }
     if (name.startsWith('/api/account/')) return accounts.route(req, res, url);
     if (!user) return json(res, 401, { error: '请先登录' });
+    if (name==='/api/ios/device' && req.method==='POST') {
+      if (!iosReady || user.guest || user.canReturn) return json(res,403,{error:'仅在正式 HTTPS 账号开放'});
+      const body=await memoryBody(req);
+      if(body?.action==='issue') return json(res,200,accounts.ios.issue(user.id));
+      if(body?.action==='revoke'){accounts.ios.revoke(user.id);return json(res,200,{ok:true});}
+      return json(res,400,{error:'操作无效'});
+    }
+    if(name==='/api/ios/test' && req.method==='POST'){
+      const body=await memoryBody(req);
+      if(user.guest||user.canReturn||accounts.current(req)?.csrf!==user.csrf)return json(res,403,{error:'请登录个人账号'});
+      clearPings();
+      let current;
+      for(const [id,item] of pings)if(item.owner===user.id){
+        current=item;
+        if(body?.action==='issue'||body?.action==='cancel')pings.delete(id);
+      }
+      if(body?.action==='issue'){
+        const token=crypto.randomBytes(24).toString('hex');
+        const expires=Date.now()+1800000;
+        pings.set(hash(token),{owner:user.id,expires,seen:0});
+        return json(res,200,{path:'/api/ios/ping/'+token,expires});
+      }
+      return json(res,200,body?.action==='status'&&current?{seen:current.seen,expires:current.expires}:{});
+    }
     if(name==='/api/finance' && ['GET','POST'].includes(req.method)){
       const body=req.method==='POST'?await memoryBody(req,1600000):undefined;
       if(accounts.current(req)?.csrf!==user.csrf)return json(res,401,{error:'请重新登录'});
@@ -322,11 +396,23 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       try{
         const data=store.finance.run(body,input.entries,store.payroll.read().receipts);
         const payroll=store.payroll.run(today.slice(0,7),undefined,{...input,entries:data.entries.filter(x=>!x.manual)});
+        const attendance=Object.fromEntries(Object.entries(input.records).map(([key,x])=>
+          [key,{am:!!x.am,pm:!!x.pm,version:x.updatedAt||''}]));
         const day=input.records[today]||{};
         const punch={am:!!day.am,pm:!!day.pm,version:day.updatedAt||'',sessions:day.sessions||[]};
         const {payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin}=input.settings;
-        return json(res,200,{...data,today,punch,payroll,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin});
+        const batchPreview=user.guest?[]:store.classifier.list(data);
+        return json(res,200,{...data,batchPreview,today,punch,attendance,payroll,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin});
       }catch(e){if(e instanceof InputError)return json(res,400,{error:e.message});throw e}
+    }
+    if (name === '/api/agent/classify' && req.method === 'POST') {
+      if (user.guest) return json(res,403,{error:'请使用正式账号登录'});
+      const body=await memoryBody(req,4096);
+      if (accounts.current(req)?.csrf !== user.csrf) return json(res,401,{error:'请重新登录'});
+      const store=workspace(user);
+      const data=store.finance.run(undefined,store.payrollInputs().entries,store.payroll.read().receipts);
+      const result=await store.classifier.run(data,body||{},agent,user.id);
+      return json(res,result.status,result.data);
     }
     if (name === '/api/agent/status' && req.method === 'GET') {
       return json(res, 200, { enabled: agent.enabled(), model: agent.enabled() ? agent.model : '' });
@@ -389,7 +475,10 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       if (req.headers['x-salary-mail'] !== '1') return json(res, 403, { error: '请从薪动账本窗口打开银行账本。' });
       const data = workspace(user).mailStatus(url.searchParams.get('rev'));
       const inboundAddress = inboundAddressFor(user);
-      return json(res, 200, { ...data, inboundEnabled: Boolean(inboundAddress), inboundAddress });
+      const iosProbe = !user.guest && /^[a-f0-9]{32}$/i.test(pilotId) && Date.now() < pilotEnd
+        ? { url: 'https://www.icloud.com/shortcuts/' + pilotId, expires: pilotEnd } : undefined;
+      const iosDevice=iosReady && !user.guest && !user.canReturn ? accounts.ios.status(user.id) : undefined;
+      return json(res, 200, { ...data, inboundEnabled: Boolean(inboundAddress), inboundAddress, iosProbe, iosDevice });
     }
     if (!allowed.has(req.method + ' ' + name) && !name.startsWith('/api/mail/')) {
       return json(res, 404, { error: '未开放此功能' });

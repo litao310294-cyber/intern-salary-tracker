@@ -1,5 +1,6 @@
 'use strict';
 const M = require('../public/money');
+const { applyHabits, signature: habitKey } = require('./habits');
 const key = (x) => [x.date, x.amount, M.outgoing(x)].join('|');
 const purchase = (x) => x.kind === 'debit' && M.isPurchaseCode(M.classify(x).code);
 const refKey = (x) => (x.ref ? (x.origin || 'legacy') + '|' + x.ref : '');
@@ -84,7 +85,7 @@ function audit(bank) {
   return issues;
 }
 function suggestions(entries) {
-  const signature = (x) => [x.merchant || x.label, M.channelOf(x), x.amount].join('|');
+  const signature = (x) => JSON.stringify([habitKey(x) || (x.merchant || x.label), M.channelOf(x), x.amount, x.label, x.product]);
   const examples = group(
     entries.filter((x) => purchase(x) && x.confirmed && x.override !== 'unknown' && !x.parts),
     signature,
@@ -103,14 +104,14 @@ function suggestions(entries) {
   for (const x of entries) {
     if (x.parts || x.to || x.receipt || x.kind === 'pending') continue;
     const c = M.classify(x);
-    if (purchase(x) && !x.confirmed) {
-      const prior = examples.get(signature(x)) || [];
+    if (purchase(x) && !x.confirmed && !x.learned && !x.categoryReview && !x.skipLearning && !x.merchantCategory && !x.merchantAmountCategory) {
+      const prior = (examples.get(signature(x)) || []).filter(y => y.date < x.date);
       const codes = new Set(prior.map((y) => y.override));
       if (
-        prior.length >= 2 &&
+        new Set(prior.map(y => y.date)).size >= 2 &&
         codes.size === 1 &&
         prior[0].override !== c.code &&
-        !/^(扫码付款|消费|微信支付|支付宝|快捷支付|支出|导入记录)$/.test(x.merchant || x.label)
+        M.merchantKey({ ...x, merchant: x.merchant || x.label }) && !/^(支出|导入记录)$/.test(x.merchant || x.label)
       ) {
         result.push({
           id: x.id,
@@ -246,6 +247,7 @@ function reconcile(s, raw) {
     }
   }
   const entries = raw.filter((x) => !hidden.has(x.id));
+  if (s.autoClassify !== false) applyHabits(entries, duplicates);
   return {
     entries,
     duplicates,

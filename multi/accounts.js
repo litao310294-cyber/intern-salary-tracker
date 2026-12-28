@@ -76,6 +76,7 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       label TEXT NOT NULL, createdAt INTEGER NOT NULL, lastSeenAt INTEGER NOT NULL, expiresAt INTEGER NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS user_view (sid TEXT PRIMARY KEY REFERENCES sessions(id) ON DELETE CASCADE);
     CREATE INDEX IF NOT EXISTS by_owner ON sessions(owner);
     CREATE TABLE IF NOT EXISTS feedback (
       owner TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, message TEXT NOT NULL, createdAt INTEGER NOT NULL
@@ -92,6 +93,7 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
     try { const result = fn(); db.exec('COMMIT'); return result; }
     catch (error) { db.exec('ROLLBACK'); throw error; }
   }
+  const meter = require('./meter').createMeter(db,transaction);
   function needsAdmin() { return !query("SELECT 1 FROM users WHERE role='admin'").get(); }
   function removeBootstrap() {
     try { fs.rmSync(bootstrapFile, { force: true }); }
@@ -174,6 +176,10 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
     if (now - row.lastSeenAt >= 60_000) query('UPDATE sessions SET lastSeenAt=? WHERE id=?').run(now, row.sid);
     const user = { id: row.id, username: row.guest ? '体验用户' : row.username, role: row.role,
       guest: !!row.guest, csrf: digest('csrf', token) };
+    if (row.role==='admin' && query('SELECT 1 FROM user_view WHERE sid=?').get(row.sid)) {
+      user.role='user';
+      user.canReturn=true;
+    }
     return { user, sid: row.sid };
   }
   function current(req) { return findSession(req)?.user || null; }
@@ -251,10 +257,10 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
 
   async function handle(req, res, url) {
     const action = url.pathname.slice('/api/account/'.length);
-    const get = ['me', 'devices', 'admin'].includes(action);
+    const get = ['me', 'devices', 'admin', 'meter'].includes(action);
     check(req.method === (get ? 'GET' : 'POST'), 405, '请求方法错误');
     const body = get ? null : await jsonBody(req);
-    if (['register', 'login', 'reset', 'password', 'delete'].includes(action)) {
+    if (['register', 'login', 'reset', 'password', 'delete','returnAdmin'].includes(action)) {
       const controller = new AbortController();
       const cancel = () => controller.abort();
       res.once('close', cancel);
@@ -307,9 +313,21 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       return { ok: true };
     }
     check(!user.guest, 403, '请注册正式账号后使用');
+    if (action === 'userView') {
+      check(user.role==='admin',403,'仅管理员可操作');
+      query('INSERT INTO user_view VALUES (?)').run(session.sid);
+      return {user:current(req)};
+    }
+    if (action === 'returnAdmin') {
+      check(user.canReturn,403,'当前账号没有管理权限');
+      const row=await authenticate(user.username,body.password,true);
+      check(row.role==='admin' && findSession(req)?.sid===session.sid,403,'请重新登录');
+      query('DELETE FROM user_view WHERE sid=?').run(session.sid);
+      return {user:current(req)};
+    }
     if (action === 'password') return changePassword(req, res, body, user);
     if (action === 'delete') {
-      check(user.role !== 'admin', 403, '不能删除管理员账号');
+      check(user.role !== 'admin' && !user.canReturn, 403, '不能删除管理员账号');
       const row = await authenticate(user.username, body.password, true);
       check(current(req)?.id === row.id, 401, '会话已过期，请重新登录');
       removeUser(user.id);
@@ -336,11 +354,24 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
       return { ok: true };
     }
     check(user.role === 'admin', 403, '仅管理员可操作');
+    if(action==='meter') return meter.report();
+    if(action==='aiBudget'){
+      check(meter.configure(body),400,'请检查单价与各项上限，次数和 Token 必须为正整数');
+      return {ok:true};
+    }
+    if(action==='aiFactor'){
+      check(typeof body.id==='string' && meter.multiplier(body.id,body.factor),400,'请选择有效额度');
+      return {ok:true};
+    }
+    if(action==='pauseAI'){
+      check(typeof body.id==='string' && typeof body.paused==='boolean' && meter.pause(body.id,body.paused),400,'请选择有效账号');
+      return {ok:true};
+    }
     if (action === 'admin') {
       const users = query('SELECT id,username,role,disabled,createdAt FROM users WHERE guest=0 ORDER BY createdAt DESC').all();
       const feedback = query('SELECT username,message,f.createdAt FROM feedback f JOIN users u ON f.owner=u.id ' +
         'ORDER BY f.createdAt DESC LIMIT 100').all();
-      return { users: users.map(u => ({ ...u, disabled: !!u.disabled })), feedback };
+      return { meter:meter.report(), users: users.map(u => ({ ...u, disabled: !!u.disabled })), feedback };
     }
     if (action === 'invite') {
       const count = body.count ?? 1;
@@ -404,7 +435,7 @@ function createAccounts({ dir, secure = false, onRemove = () => {}, onRevoke = (
     return row ? { id: row.id, guest: false } : null;
   }
   return {
-    route, current, mailAlias, ownerByMailAlias,
+    route, current, meter, mailAlias, ownerByMailAlias, ios:require('./ios').devices(db),
     listIds: () => query('SELECT id FROM users WHERE guest=0 AND disabled=0').all().map(u => u.id),
     close() { clearInterval(timer); db.close(); }
   };

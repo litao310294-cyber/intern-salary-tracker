@@ -278,3 +278,49 @@ test('补扣、时薪及工作成本退款可追溯到工资条，撤销补扣�
   assert.equal(w.hours, 11);
   assert.equal(run({ action: 'remove', list: 'adjustments', id: p.adjustments[1].id }).expected, 26000);
 });
+
+function payment(n, amount=190, time='08:02', merchant='城市通行服务公司') {
+  return {...base,id:'m'+n,date:'2026-03-'+String(n).padStart(2,'0'),amount,merchant,time,label:'快捷支付',received:n};
+}
+const mark=(run,n,category)=>run({action:'edit',id:'m'+n,category});
+test('固定票价按两天记忆，不用自动结果训练，不跨账号，不修改原始银行流水',t=>{
+  const bank=[payment(1),payment(2),payment(3),payment(4,270),payment(5,210),payment(6)];
+  const run=fixture(t,bank),other=fixture(t,bank);
+  mark(run,1,'transport:bus');
+  assert(!run().entries.some(x=>x.learned));
+  mark(run,2,'transport:bus');
+  const result=run();
+  assert.deepEqual(result.entries.filter(x=>x.learned).map(x=>x.id),['m6','m3']);
+  assert.equal(result.entries[0].learned.count,2);
+  assert.equal(M.classify(result.entries[0]).code,'transport:bus');
+  assert.equal(M.summarize(result.ledger).spent,1240);
+  assert(!other().entries.some(x=>x.learned));
+  assert(!bank.some(x=>x.override || x.learned));
+  assert(!run({action:'autoClassify',enabled:false}).entries.some(x=>x.learned));
+  assert.equal(run({action:'undo'}).entries[0].learned.count,2);
+  mark(run,3,'transport:metro');
+  assert.equal(M.classify(run().entries[0]).code,'unknown');
+  assert(run().entries[0].categoryReview);
+  assert.equal(run({action:'undo'}).entries[0].learned.count,2);
+  mark(run,6,'unknown');
+  assert(!run().entries[0].learned);
+});
+test('餐饮相近金额要求三天同一时段，冲突、扫码通用摘要、跨渠道和同日重复不参与',t=>{
+  const meal=(n,a,h='12:15')=>payment(n,a,h,'街角餐厅');
+  const bank=[meal(1,1500),meal(2,1600),meal(3,1700),meal(4,1650),
+    meal(5,1650,'19:10'),meal(6,2200),{...meal(7,1650),channel:'微信支付'},
+    {...meal(8,1650),label:'其他摘要'},meal(9,1650,''),meal(10,1650)];
+  const run=fixture(t,bank);
+  mark(run,1,'food:lunch');mark(run,2,'food:lunch');
+  assert(!run().entries.some(x=>x.learned));
+  mark(run,3,'food:lunch');
+  assert.deepEqual(run().entries.filter(x=>x.learned).map(x=>x.id),['m10','m4']);
+  mark(run,4,'food:dinner');
+  assert(run().entries[0].categoryReview);
+  for(const list of [[1,2,3].map(n=>({...meal(n,1500),merchant:'',label:'扫码付款'})),
+    [meal(1,1500),{...meal(2,1500),date:'2026-03-01'},meal(3,1500)]]){
+    const f=fixture(t,list);
+    mark(f,1,'food:lunch');mark(f,2,'food:lunch');
+    assert(!f().entries.some(x=>x.learned));
+  }
+});

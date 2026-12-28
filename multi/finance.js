@@ -93,7 +93,10 @@ function mutate(s, b, bank) {
   };
   const overlay = (x) => (s.meta[x.id] ??= {});
   const visible = () => view(s, bank).entries;
-  if (action === 'reviewed') {
+  if (action === 'autoClassify') {
+    check(typeof b.enabled === 'boolean');
+    s.autoClassify = b.enabled;
+  } else if (action === 'reviewed') {
     check(row && row.kind === 'pending' && typeof b.reviewed === 'boolean');
     overlay(row).reviewed = b.reviewed;
     overlay(row).note = String(b.note || '').slice(0, 120);
@@ -129,6 +132,7 @@ function mutate(s, b, bank) {
           '分类无效或已有退款',
         );
         m.override = c.category;
+        m.skipLearning = c.category === 'unknown';
         m.confirmed = c.category !== 'unknown';
       }
       if (typeof c.workCost === 'boolean') {
@@ -326,6 +330,7 @@ function mutate(s, b, bank) {
         '分类无效或已有退款',
       );
       meta.override = b.category;
+      meta.skipLearning = b.category === 'unknown';
       meta.confirmed = b.category !== 'unknown';
       delete meta.parts;
     }
@@ -363,6 +368,10 @@ function mutate(s, b, bank) {
     s.scope = Object.fromEntries(
       ['summary', 'pay', 'balance', 'details', 'memory', 'history'].map((k) => [k, b.scope?.[k] === true]),
     );
+    if (b.scope?.batchAI === true) {
+      s.scope.batchAI = true;
+      s.scope.autoBatch = b.scope.autoBatch === true;
+    }
   } else check(false);
   check(s.rows.length <= 30000, '超出试用上限');
 }

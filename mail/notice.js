@@ -270,6 +270,7 @@ function extractForwardConfirm(fields, text, rawHtml = '', received = Date.now()
 }
 
 module.exports = {
+  cents, transactionDate,
   SENDER, SUBJECT, headers, isNotice, isForwardedNotice, stripQuotes,
   forwardedNoticeKey, messageText, rawHtmlParts, extractForwardConfirm, parseNotice
 };

@@ -177,15 +177,69 @@
       .pills { grid-template-columns: 1fr; }
       .hero h1 { font-size: 21px; }
     }
+    .ios-test { max-width: 490px; }
+    .ios-test:not(:target), .ios-test:target ~ .wrap:not(.ios-test), :is(#iphone,#banks24):target ~ .wrap:not(.ios-test) { display:none }
+    :is(#iphone,#banks24):target ~ #banks { display:block }
+    .ios-test .install { display:block; padding:13px; text-align:center; border-radius:14px;
+      background:white; color:var(--brand); font-weight:700; text-decoration:none; margin-top:20px }
+    .ios-test article { background:white; padding:18px; border-radius:18px; border:1px solid var(--line) }
+    .ios-test p { margin:8px 0; font-size:15px }
+    .ios-test footer { color:var(--muted); font-size:14px; padding:12px 4px }
   </style>
 </head>
 <body>
+  <div class="wrap ios-test" id="ledger-ios">
+    <header><a class="brand" href="/account"><b>¥</b>薪动账本</a><span>iOS 27 · 预览</span></header>
+    <section class="hero">
+      <small>自选银行 · 已预填 HTTPS 地址</small>
+      <h1>银行通知记账</h1>
+      <p>服务尚未开放。先验证安装和本机预览，无需登录或转账。</p>
+      <a class="install" href="/ledger-ios.shortcut" download="ledger-ios.shortcut">下载模板预览版 ↓</a>
+    </section>
+    <article>
+      <strong>① 暂时保留 PREVIEW</strong>
+      <p>在 Safari 下载项打开 ledger-ios，添加时保留 PREVIEW。若没有弹出问题，检查第一条「文本」是否为 PREVIEW。不要输入邮箱授权码。</p>
+      <strong>② 先试运行，再选银行</strong>
+      <p>点播放，预期提示「尚未绑定设备，本次未发送」。如请求联网，请取消。点顶部 App 选择银行，用「＋」追加。请勿同时开启旧版。</p>
+      <strong>③ 发布空白模板</strong>
+      <p>分享给其他人前，保留 PREVIEW 并清空银行列表。在快捷指令中点分享，拷贝 iCloud 链接。已绑定的副本请勿分享。</p>
+      <details><summary>正式开放后如何使用？</summary>
+        <p>在账号设置生成专用授权码，导入时粘贴。选好银行后，展开顶部通知条件，打开「自动化」，并在银行和系统中允许动账通知。</p>
+        <p>仅针对农行、工行和招行的部分支出提醒。匹配后发送交易摘要，包含卡尾号、时间、金额和可用的渠道信息。暂不支持收入、余额和其他格式。</p>
+      </details>
+    </article>
+    <footer>预留地址为 ledger.crestkit.cn。备案和 HTTPS 验收前请勿绑定。</footer>
+  </div>
+  <span hidden id="iphone"></span>
+  <span hidden id="banks24"></span>
+  <div class="wrap ios-test" id="banks">
+    <header><a class="brand" href="/account"><b>¥</b>薪动账本</a><span>iOS 27 · 本机测试</span></header>
+    <section class="hero">
+      <small>银行通知 · 自选银行</small>
+      <h1>只选你在用的银行</h1>
+      <p>先选银行，再打开自动化。无需填写网址或转账。</p>
+      <a class="install" href="/bankpick.shortcut" download="bankpick.shortcut">下载自选银行版 ↓</a>
+    </section>
+    <article>
+      <strong>① 添加并选择银行</strong>
+      <p>在 Safari 下载项中打开 bankpick，添加后进入编辑页。点顶部「来自」旁的 App 占位符，再用「＋」添加其他银行。列表为空或出现无关 App 时，请保持关闭。</p>
+      <strong>② 打开「自动化」</strong>
+      <p>导入后默认关闭。确认名单正确，点「的通知时」右侧的蓝色圆形箭头，打开「自动化」并保存。重新打开检查「自动化已关闭」是否消失。</p>
+      <strong>③ 开启银行动账通知</strong>
+      <p>在银行 App 里开启动账提醒，并在 iPhone「设置 → 通知」中允许该银行发送通知。无需开启付费短信。</p>
+      <details><summary>怎么知道自动化成功了？</summary>
+        <p>保持旧版关闭，等待下一条银行通知。如果出现「薪动账本 · 本机测试」，说明指令触发了。手动点播放不能验证自动触发。测试后关闭自动化。</p>
+      </details>
+    </article>
+    <footer>旧版 banks24 存在应用错配，请勿启用。本版只有固定的「显示通知」动作，不上传数据，不写入账本。</footer>
+  </div>
   <div class="wrap">
     <header>
       <a class="brand" href="/account"><b>¥</b>薪动账本</a>
       <a class="nav-link" href="/account#mail">进入我的邮箱设置</a>
     </header>
 
+    <p><a class="nav-link" href="#banks">iPhone 自选银行测试 ↗</a></p>
     <section class="hero">
       <small>免登录可分享 · 约 1 分钟配完</small>
       <h1>把招行交易通知自动接进账本</h1>

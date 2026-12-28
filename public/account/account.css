@@ -200,3 +200,8 @@ aside a:hover, aside a[aria-current] { background: var(--light); color: var(--ac
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+
+#liveCosts .row{flex-wrap:wrap;gap:8px}
+#liveCosts .row>div{flex:1 1 180px;min-width:0;overflow-wrap:anywhere}
+#liveCosts p{overflow-wrap:anywhere}
+#aiBudget select{max-width:100%;padding:10px;border-radius:10px}

@@ -16,11 +16,11 @@ const Money = (() => {
     ], /餐饮/],
     transport: ['交通出行', [
       ['metro', '地铁', /地铁|轨道交通/], ['bus', '公交', /公交/],
-      ['ride', '打车', /出租车|出租汽车|滴滴出行|网约车|网约汽车/],
-      ['bike', '骑行', /共享单车|哈啰骑行|美团单车/], ['rail', '火车高铁', /铁路客票|12306|高铁票/],
+      ['ride', '打车', /出租车|出租汽车|滴滴出行|网约车|网约汽车|顺风车|打车|曹操出行|T3出行/i],
+      ['bike', '骑行', /共享单车|(?:哈[啰罗囉]|美团|青桔|hellobike).{0,8}(?:骑行|单车|助力车|骑车)|青桔单车|单车月卡|骑行卡/i], ['rail', '火车高铁', /铁路客票|(?:^|[^0-9])12306(?![0-9])|高铁票|火车票|铁路电子客票/],
       ['toll', '通行费', /通行费|高速公路|ETC扣费/i], ['parking', '停车费', /停车费|停车场/],
       ['transit', '乘车码公交卡', /乘车码|乘车费|公交一卡通|交通联合|天津通卡|天津城市一卡通|银联乘车/]
-    ], /公共交通/],
+    ], /公共交通|哈[啰罗囉](?:出行|平台|支付|服务|$|[\s-])|hellobike/i],
     shopping: ['购物日用', [
       ['necessities', '日用品', /日用品|杂货铺|纸巾|洗衣液|洗发水|沐浴露|肥皂|洗洁精/],
       ['laundry', '洗衣洗鞋', /洗衣|洗鞋|干洗|自助洗衣|洗护|laundry/i],
@@ -123,6 +123,7 @@ const Money = (() => {
   function matchText(text) {
     const found = [];
     for (const [key, [, children, general]] of Object.entries(groups)) {
+      if(key==='transport' && /12306|哈[啰罗囉]|hellobike/i.test(text) && /退款|充值|押金|提现|保险|餐饮|订餐|外卖|酒店|便利店/.test(text)) continue;
       const child = children.find(([, , regex]) => regex?.test(text));
       if (child) found.push({ ...selection(key + ':' + child[0]), match: child[2].exec(text)[0] });
       else if (general?.test(text)) found.push({ ...selection(key), match: general.exec(text)[0] });
@@ -186,6 +187,16 @@ const Money = (() => {
     return options(item).includes(code) || (outgoing(item) && isPurchaseCode(code));
   }
 
+  function travel(item) {
+    if (item.kind !== 'debit' || item.skipLearning || item.parts || item.to || item.pair || item.original) return;
+    const text=[item.merchant,item.label,item.product,item.supplement,item.title].filter(Boolean).join(' ').normalize('NFKC');
+    if(!text || /退款|转账|充值|押金|提现|保险|餐饮|订餐|外卖|酒店|便利店/.test(text)) return;
+    const hits=matchText(text);
+    if(hits.length!==1 || hits[0].category!=='transport') return;
+    const hit=hits[0];
+    if(!/12306|铁路客票|铁路电子客票|火车票|高铁票|哈[啰罗囉]|单车|骑行|hellobike|顺风车|滴滴出行|曹操出行|T3出行|网约车|打车/i.test(text)) return;
+    return { ...selection(hit.code), reason:'出行关键词 · '+hit.match };
+  }
   function suggest(item) {
     if (item.kind === 'pending') return { category: 'pending', reason: '通知格式待核对' };
     if (item.kind === 'refund') return { category: 'refund', reason: '退款通知' };
@@ -208,6 +219,8 @@ const Money = (() => {
     if (isPurchaseCode(item.merchantCategory)) {
       return { ...selection(item.merchantCategory), reason: '已记住该商户' };
     }
+    const trip=travel(item);
+    if(trip) return trip;
     const matches = matchText(text);
     if (!matches.length && item.title) {
       const named = matchText(item.title);
@@ -218,6 +231,15 @@ const Money = (() => {
   }
 
   function classify(item) {
+    if ((!item.override || item.override === 'unknown') && item.kind === 'debit' && !item.parts) {
+      if (item.categoryReview) return { ...selection('unknown'), reason: item.categoryReview };
+      if (item.learned && isPurchaseCode(item.learned.code))
+        return { ...selection(item.learned.code), reason: item.learned.reason };
+      if (item.override==='unknown' && !item.skipLearning) {
+        const trip=travel(item);
+        if(trip) return trip;
+      }
+    }
     if (item.override && allowed(item, item.override)) return { ...selection(item.override), reason: '手动指定' };
     const auto = suggest(item);
     return { code: auto.category, ...auto };

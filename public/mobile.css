@@ -2331,3 +2331,5 @@ html.is-mobile-ui:has(#mobileApp dialog[open]) {
 }
 
 #mobileApp .m-agent-form .m-input { flex: 1; min-width: 0; }
+
+#mobileApp .m-agent-fab[hidden]{display:none}

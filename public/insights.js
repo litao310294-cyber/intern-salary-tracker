@@ -44,7 +44,8 @@ const Insights = ((M) => {
     const commute = p.days.filter((d) => attended(d) > 0).length * (data.profile?.minutes || 0);
     const hours =
       (data.profile?.hours || 0) / 100 ||
-      (units * duration + commute) / 60 + p.adjustments.reduce((a, x) => a + x.hours / 100, 0);
+      (units * duration + commute) / 60 + p.adjustments.reduce((a, x) => a + x.hours / 100, 0) +
+      p.jobs.reduce((a,j)=>a+(j.kind==='hourly'?j.quantity/100:0),0);
     const groups = [
       { n: 0, c: 0 },
       { n: 0, c: 0 },

@@ -5,8 +5,8 @@
   const toast = document.getElementById('toast');
   const poster = document.getElementById('illustration');
   const channel = 'BroadcastChannel' in window ? new BroadcastChannel('salary-identity') : null;
-  const attendance = '/?tab=1#attendance';
-  const ledger = '/?tab=0#ledger';
+  const attendance = '/home?section=attendance';
+  const ledger = '/home?section=book';
   const identity = '/api/account/';
   const memoryPath = '/api/workspace/memory';
   const mailPath = '/api/mail/';
@@ -184,6 +184,17 @@
   }
 
   function mail(state) {
+    const pilot = state.iosDevice ? `<section class="panel">
+      <h2>银行通知 · iPhone / 安卓</h2>
+      <p>仅接收匹配的交易通知，可能包含尾号、时间、金额和渠道。两端共用一个设备名额，有效期 90 天。请勿分享授权码或已绑定的快捷指令。</p>
+      <p>${state.iosDevice.expires ? '有效期至 '+when(state.iosDevice.expires)+' · '+(state.iosDevice.lastSeen?'最近收到 '+when(state.iosDevice.lastSeen):'等待首笔通知') : '尚未授权'}</p>
+      <div class="buttons">${state.iosDevice.expires ? button('iosRevoke','撤销授权','danger') : button('iosIssue','生成设备授权码','primary')}</div>
+      <div id="iosResult" role="status"></div>
+    </section>` : state.iosProbe?.expires > Date.now() ? `<section class="panel">
+      <h2>iPhone 银行通知 · 联通测试</h2>
+      <p>在 iOS 27 上添加后，检查银行列表并开启自动化。仅发送连接请求，不传通知正文，不入账。测试截止 ${when(state.iosProbe.expires)}。</p>
+      <a class="btn primary" rel="noreferrer" href="${escape(state.iosProbe.url)}">添加银行快捷指令</a>
+    </section>` : '';
     const linked = state.connected;
     const inbound = state.inboundEnabled && state.inboundAddress ? state.inboundAddress : '';
     const fc = state.forwardConfirm;
@@ -232,14 +243,14 @@
           <p id="mailResult" role="status"></p>
         </form>`}`;
     if (inbound) {
-      return `${inboundCard}
+      return `${pilot}${inboundCard}
       <section class="panel"><details ${linked || state.error ? 'open' : ''}>
         <summary>备用方式：连接自己的 QQ 邮箱（IMAP 授权码）</summary>
         <div class="mt">${imapBody}</div>
         <details class="mt"><summary>想更换或取消 QQ 邮箱绑定？</summary><p>先断开当前连接，再填写新邮箱。断开后仍能查看和分类已同步的流水。要彻底撤销授权，请同时在 QQ 邮箱授权管理中删除授权码。</p></details>
       </details></section>`;
     }
-    return `<section class="panel">${imapBody}</section>
+    return `${pilot}<section class="panel">${imapBody}</section>
     <section class="panel guide"><h2>第一次连接</h2>
       <ol>
         <li><h3>开通招行邮件通知</h3><p>在招商银行 App 搜索「账务变动通知」，选中一卡通，开启 Email 通知并填写自己的 QQ 邮箱。需要记录小额交易时，可将通知起点设为 0 元。是否包含余额由你决定。</p></li>
@@ -286,7 +297,7 @@
   function data() {
     return `<section class="panel"><h2>导出工作区</h2><p>下载个人工作区数据。文件可能包含工资和账本信息，请妥善保管。</p>
       <div class="buttons">${button('download', icon('data') + '下载数据', 'primary')}</div></section>
-      ${user.role === 'admin' ? '<section class="panel"><h2>管理员账号</h2><p>管理员账号暂不支持自行注销。</p></section>' :
+      ${user.role === 'admin' || user.canReturn ? '<section class="panel"><h2>管理员账号</h2><p>管理员账号暂不支持自行注销。</p></section>' :
       `<section class="panel"><h2>永久注销账号</h2><p>账号和工作区内的考勤、收支、邮箱配置及记忆将一并删除，无法撤销。请先导出要保留的数据。</p>
         <details><summary class="red">我要注销此账号</summary>
           <form id="delete">
@@ -307,8 +318,53 @@
       </form></section>`;
   }
 
-  function admin({users, feedback}) {
-    return `<section class="panel"><div class="row"><div><h2>邀请好友</h2>
+  const price = n => '¥' + ((n || 0)/1e6).toFixed(4);
+  const fields = {perMinute:'每分钟次数',dailyCalls:'每人每日次数',dailyTokens:'每人每日 Token',
+    userDay:'每人每天（元）',siteDay:'平台每天（元）',siteMonth:'平台每月（元）',
+    input:'主模型输入',output:'主模型输出',backupInput:'备用输入',backupOutput:'备用输出'};
+  let roster = [];
+  function liveCosts(m) {
+    const s=m.settings;
+    const rows=new Map(m.usage.map(x=>[x.owner,x]));
+    return `<div class="row"><h2>在线 AI · ${m.enabled===false || !s.enabled?'已暂停':'费用预估'}</h2>
+      <span>${escape(m.day)} · 北京时间</span></div>
+      <p>今日 ${price(m.dayCost)} / ¥${s.siteDay}　 本月 ${price(m.monthCost)} / ¥${s.siteMonth}</p>
+      <p>近 24 小时活跃会话用户 ${m.active} 人 · 今日调用 ${m.calls} 次 · AI 用户 ${m.usage.length} 人</p>
+      <p>${m.usage.reduce((n,x)=>n+x.input+x.output,0)} Token · 其中 ${m.usage.reduce((n,x)=>n+x.estimates,0)} 次按预留量估算 · 失败 ${m.usage.reduce((n,x)=>n+x.failures,0)} 次</p>
+      <p class="hint">每 15 秒刷新。按后台单价估算，含备用调用、未结算和失败预留。供应商账单为准。用途按关键词粗分，不保留聊天原文。</p>
+      ${m.models.map(x=>`<p>${escape(x.model)} · ${escape(x.purpose)} · ${x.calls} 次 · ${price(x.cost)}</p>`).join('')}
+      <h3>账号用量</h3>
+      ${roster.map(u=>{
+        const x=rows.get(u.id), paused=m.paused.includes(u.id);
+        const factor=m.factors[u.id]||1;
+        const warn=x && Math.max(x.calls/s.dailyCalls,(x.input+x.output)/s.dailyTokens,x.cost/1e6/s.userDay)>=0.8*factor;
+        return `<div class="row"><div><b>${escape(u.username)}</b> ${warn?' · 接近或达到上限':''}
+          <p>${x?x.calls+' 次 · 输入 '+x.input+' / 输出 '+x.output+' · '+price(x.cost)+' · 最近 '+when(x.last):'今天未调用'}</p></div>
+          ${button('aiFactor','日额度 ×'+factor,'outline','data-id="'+escape(u.id)+'" data-factor="'+factor+'"')}${button('pauseAI',paused?'恢复 AI':'暂停 AI','outline','data-id="'+escape(u.id)+'" data-paused="'+paused+'"')}</div>`;
+      }).join('')}`;
+  }
+  function operations(m) {
+    return `<section class="panel"><div class="buttons">${button('userView','切换为普通用户','primary')}${button('logout','退出登录')}</div>
+      <p>切换后仅当前会话降权，仍使用自己的真实账本。恢复管理权限需重新验证密码。</p></section>
+      <section class="panel"><div id="liveCosts">${liveCosts(m)}</div>
+      <details><summary>调整用量和单价</summary><form id="aiBudget">
+      <label>在线服务<select name="enabled"><option value="yes">开启</option><option value="no" ${m.settings.enabled?'':'selected'}>暂停全站在线 AI</option></select></label>
+      <label>模型策略<select name="route">${Object.entries({auto:'主模型失败时使用备用模型',primary:'只使用主模型',backup:'只使用备用模型'}).map(([k,v])=>'<option value="'+k+'" '+(m.settings.route===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
+      <p>单价按人民币元 / 百万 Token 填写。变更仅用于后续请求。</p>
+      ${Object.entries(fields).map(([key,name])=>`<label>${name}<input name="${key}" type="number" step="${['dailyCalls','dailyTokens','perMinute'].includes(key)?1:'any'}" min="${['dailyCalls','dailyTokens','perMinute'].includes(key)?1:0.000001}" max="1000000" required value="${m.settings[key]}"></label>`).join('')}
+      <button class="primary">保存设置</button></form></details></section>`;
+  }
+  setInterval(async ()=>{
+    const el=byId('liveCosts');
+    if(!el || document.hidden || busy || user?.role!=='admin') return;
+    try {
+      const m=await request(identity+'meter');
+      if(el.isConnected && !busy) el.innerHTML=liveCosts(m);
+    } catch { if(el.isConnected) el.textContent='刷新失败，请重新打开管理页。'; }
+  },15000);
+  function admin({users, feedback, meter}) {
+    roster=users;
+    return operations(meter)+`<section class="panel"><div class="row"><div><h2>邀请好友</h2>
       <p>每个邀请码只能使用一次，7 天内有效。请私下发给受邀人。</p>
       ${['127.0.0.1','localhost'].includes(location.hostname) ? '<p class="hint">当前地址只在本机有效。好友远程加入需要能访问的 HTTPS 站点。</p>' : ''}</div>
       <div class="buttons">${button('invite', '生成邀请码', 'primary')}
@@ -330,7 +386,7 @@
     security: ['账号安全', security, identity + 'devices'],
     data: ['数据管理', data],
     feedback: ['意见反馈', feedback],
-    admin: ['内测管理', admin, identity + 'admin']
+    admin: ['运营管理', admin, identity + 'admin']
   };
 
   async function render(result) {
@@ -355,7 +411,8 @@
         <nav aria-label="账号管理">${available.map(key => `<a href="#${key}" ${key === view ? 'aria-current="page"' : ''}>${icon(key)}${tabs[key][0]}</a>`).join('')}</nav>
       </aside><main id="panel">
         ${view === 'home' ? '' : `<h1>${title}</h1>`}
-        <div id="content"><p role="status">加载中…</p></div>
+        ${user.canReturn?`<section class="panel"><details ${hash==='admin'?'open':''}><summary>恢复管理员身份</summary><form id="returnAdmin"><label>当前密码<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">验证并返回管理</button></form></details></section>`:''}
+      <div id="content"><p role="status">加载中…</p></div>
       </main></div>`;
     try {
       const data = result || (path ? await request(path) : {});
@@ -389,7 +446,8 @@
     channel?.postMessage('changed');
     toast.hidden = true;
     if (result.recoveryCode) return recovery(result.recoveryCode);
-    if (action === 'login' || action === 'guest') {
+    if (action === 'returnAdmin' || (action === 'login' && location.hash==='#admin' && user.role==='admin')) return go('admin');
+    if (action === 'login' || action === 'guest' || action === 'userView') {
       location.replace('/home');
     } else if (action === 'delete') {
       go('login');
@@ -443,6 +501,15 @@
       if (byId('warning')) byId('warning').hidden = true;
       if (form.id === 'connect') return mailAction('connect', form);
       const body = Object.fromEntries(new FormData(form));
+      if (form.id === 'returnAdmin') return accountAction('returnAdmin',body);
+      if (form.id === 'aiBudget') {
+        if (!confirm('确认更新全站 AI 用量上限和估算单价？')) return;
+        const data={enabled:body.enabled==='yes',route:body.route};
+        for(const key of Object.keys(fields)) data[key]=Number(body[key]);
+        await request(identity+'aiBudget',data);
+        await render();
+        return notice('AI 用量设置已更新');
+      }
       if (form.id === 'addMemory') return updateMemory({ text: body.text.trim() });
       if (form.elements.remember) body.remember = form.elements.remember.checked;
       for (const key of ['username', 'recoveryCode', 'invite', 'message']) {
@@ -460,10 +527,33 @@
     const btn = event.target.closest('button[data-action]');
     if (!btn || busy) return;
     const { action, id, disabled } = btn.dataset;
+    if (action==='iosIssue' || action==='iosRevoke') return run(async()=>{
+      const result=byId('iosResult');
+      if(action==='iosRevoke' && !confirm('撤销后，已绑定设备将无法继续写入账本。'))return;
+      const data=await request('/api/ios/device',{action:action==='iosIssue'?'issue':'revoke'});
+      if(!data.device)return render();
+      if(!result?.isConnected)return;
+      btn.hidden=true;
+      result.innerHTML='<p>仅显示一次。复制到安卓助手的「粘贴设备授权码」或 iPhone 快捷指令，请勿发送给他人。</p><input readonly aria-label="设备授权码"><div class="buttons">'+button('iosRevoke','撤销授权','danger')+'</div>';
+      const input=result.querySelector('input');
+      input.value=data.device;
+      input.onclick=()=>input.select();
+      input.select();
+    });
     run(async () => {
       if (byId('warning')) byId('warning').hidden = true;
       switch (action) {
         case 'retry': return render();
+        case 'userView': return accountAction('userView',{});
+        case 'aiFactor': {
+          const v=prompt('调整此账号每日次数、Token 和费用的倍数（0.5、1、2 或 5）。平台总上限仍然有效。',btn.dataset.factor);
+          if(v===null)return;
+          await request(identity+'aiFactor',{id,factor:Number(v)});
+          return render();
+        }
+        case 'pauseAI':
+          await request(identity+'pauseAI',{id,paused:btn.dataset.paused!=='true'});
+          return render();
         case 'eye': {
           const input = btn.previousElementSibling;
           const reveal = input.type === 'password';

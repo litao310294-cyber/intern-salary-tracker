@@ -103,3 +103,28 @@ test('reject invalid inputs, stale revisions and duplicate submissions',t=>{
   assert.throws(()=>run({...job,name:' '}),/名称/);
   assert.equal(run().revision,1);
 });
+
+test('六种独立收入与主业合计，小时小数、提成百分比和历史单价',t=>{
+ const {run}=fixture(t);
+ run(plan);
+ const cases=[
+ ['monthly',100000,100,100000],['daily',22000,50,11000],['piece',15000,300,45000],
+ ['hourly',2550,250,6375],['commission',300,12000000,360000],['project',200000,50,100000]];
+ let expected=800000;
+ for (const [kind,rate,quantity,total] of cases){
+   const payload={action:'source',name:kind,kind,rate,unit:'单'};
+   const s=run(payload).incomeSources.at(-1);
+   const b={action:'earn',date:job.date,id:s.id,quantity};
+   const out=run(b);expected+=total;
+   assert.equal(out.expected,expected);
+   assert.equal(out.received,0);
+   assert.equal(out.jobs.at(-1).total,total);
+   if(kind==='monthly')assert.throws(()=>run(b));
+   if(kind==='hourly')assert.throws(()=>run({...b,quantity:2300}));
+   assert.equal(run({...payload,id:s.id,rate:rate+1}).expected,expected);
+ }
+ assert.throws(()=>run({action:'source',kind:'commission',name:'A',rate:10001}));
+ const state=run(), id=state.incomeSources.at(-1).id;
+ assert.equal(run({action:'archiveSource',id}).expected,expected);
+ assert.throws(()=>run({action:'earn',date:job.date,id,quantity:100}));
+});

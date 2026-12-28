@@ -7,7 +7,7 @@
   const fmt = cents => (cents<0?'-':'')+'¥'+(Math.abs(cents)/100).toFixed(2).replace(/\.00$/,'');
   const num = value => Math.round(Number(value)*100);
   const today = () => new Date(Date.now()+8*3600000).toISOString().slice(0,10);
-  const modes = {monthly:'固定月薪',daily:'日薪打卡',piece:'按次 / 课时 / 计件'};
+  const modes = {monthly:'固定月薪',daily:'日薪打卡',piece:'按工作量（小时、次、项目、提成）'};
   const rules = {scheduled:'当月排班工作日折算',fixed:'固定每天扣款',divisor:'单位指定折算天数',manual:'每次请假手填扣款'};
   let state, month=today().slice(0,7), hidden=location.search.includes('private=1'), busy=false;
   const defaultDate = () => today().startsWith(month) ? today() : month+'-01';
@@ -33,8 +33,8 @@
       return btn('day',Number(d.date.slice(-2))+'<span>'+esc(flag)+'</span>',d.date,style+(jobsPerDay.has(d.date)?' with-job':''));
     }).join('');
     const jobs = s.jobs.slice().sort((a,b)=>b.date.localeCompare(a.date)).map(j=>
-      '<div class="item"><div><strong>'+esc(j.name)+'</strong> · '+fmt(j.total)+'<small>'+j.date.slice(5)+'　'+j.quantity/100+esc(j.unit)+' × '+fmt(j.rate)+'</small><small>'+difference(j.total-sumFor(j.id))+'</small></div><div>'+
-      btn('edit','修改',j.id,'quiet')+btn('receive','收款',j.id)+'</div></div>').join('');
+      '<div class="item"><div><strong>'+esc(j.name)+'</strong> · '+fmt(j.total)+'<small>'+j.date.slice(5)+'　'+j.quantity/100+esc(j.unit)+' × '+(j.kind==='commission'?j.rate/100+'%':fmt(j.rate))+'</small><small>'+difference(j.total-sumFor(j.id))+'</small></div><div>'+
+      (j.sourceId?btn('jobs','删除',j.id,'quiet'):btn('edit','修改',j.id,'quiet'))+btn('receive','收款',j.id)+'</div></div>').join('');
     const leaves = s.leaves.map(l=>'<div class="item"><div>'+l.start.slice(5)+(l.start===l.end?'':' 至 '+l.end.slice(5))+
       ' · '+(l.paid?'带薪':'扣薪')+' '+l.count+' 天<small>扣款 '+fmt(l.cost)+(l.count?'':' · 排班变更，未扣款')+'</small></div>'+btn('leaves','撤销',l.id,'quiet')+'</div>').join('');
     const receipts = s.receipts.map(r=>'<div class="item"><div><strong>'+fmt(r.amount)+'</strong> · '+esc(nameOf(r.target))+
@@ -50,7 +50,7 @@
       </section>
       ${!s.since?'<div class="sub">已沿用考勤设置。打卡记次已包含在应收中，无需重复记工。</div>':''}
       <div class="tools">
-        ${monthly?btn('leave','记请假','','primary'):daily?'<a class="button primary" href="/?tab=1#attendance">日薪打卡</a>':''}
+        ${monthly?btn('leave','记请假','','primary'):daily?'<a class="button primary" href="/home?section=attendance">日薪打卡</a>':''}
         ${btn('job','＋ 记工作量','',p.mode==='piece'?'primary':'')}
         ${btn('receive','核对到账')}
       </div>
@@ -65,7 +65,7 @@
       </div><div class="stack">
         <article><div class="line"><h2>收入明细</h2><small>按自然月统计</small></div>
           ${p.mode==='piece'&&!main?'':'<div class="item"><div><strong>'+modes[p.mode]+' · '+fmt(main)+'</strong><small>'+difference(main-sumFor('base'))+'</small></div>'+btn('receive','收款','base')+'</div>'}
-          ${jobs||'<p class="empty">今天上了几节课，做了几单？点「记工作量」添加，同一天可以记多份工作。</p>'}
+          ${jobs||'<p class="empty">在「收入」里复用常用来源，或点「记工作量」登记临时工作。</p>'}
         </article>
         <article><div class="line"><h2>到账明细</h2><small>${s.receipts.length} 笔</small></div>
           ${receipts||'<p class="empty">选择工作，关联一笔银行入账或登记现金收款。支持分次到账。</p>'}
@@ -165,11 +165,12 @@
     $('editor').oninput();
   }
   function jobDialog(date,j) {
+    if(j?.sourceId) return modal('按来源登记',esc(j.name)+' · '+fmt(j.total)+'<p>如需调整请先撤销关联收款，再删除并按来源重新登记。</p>'+btn('jobs','删除这笔工作',j.id,'quiet'));
     const templates=Object.fromEntries(state.templates.map((t,i)=>[String(i+1),t.name+' · '+fmt(t.rate)+'/'+t.unit]));
     const f=modal(j?'修改工作量':'记工作量',(!j && state.templates.length?select('复用历史单价','template',{'0':'新工作',...templates},'0'):'')+
       dateField('date',j?.date||date)+field('工作 / 客户名称','name',j?.name||'','text','maxlength="40" placeholder="例如 周末数学课"')+
       '<div class="pair">'+field('数量','quantity',j?j.quantity/100:1,'number','step="0.01" min="0.01" max="10000" inputmode="decimal"')+
-      field('单位','unit',j?.unit||'节','text','maxlength="6" list="units"')+'</div><datalist id="units"><option>节</option><option>次</option><option>小时</option><option>件</option><option>单</option></datalist>'+
+      field('单位','unit',j?.unit||'次','text','maxlength="6" list="units"')+'</div><datalist id="units"><option>节</option><option>次</option><option>小时</option><option>件</option><option>单</option></datalist>'+
       cash('每单位价格（元）','rate',j?.rate,0.01)+'<div class="tip" id="preview"></div>'+(j?btn('jobs','删除这笔工作',j.id,'quiet danger'):''),
       v=>({action:'job',id:j?.id,date:v.date,name:v.name,quantity:num(v.quantity),rate:num(v.rate),unit:v.unit}));
     $('editor').oninput=e=>{

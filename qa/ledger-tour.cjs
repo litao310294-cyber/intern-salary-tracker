@@ -34,12 +34,16 @@ s.listen(0, '127.0.0.1', async () => {
     await p.click('[data-action=guest]');
     await p.waitForTimeout(700);
     const assert = require('node:assert/strict'),
-      act = (a) =>
-        p
+      act = async (a) => {
+        if(await p.locator('details:not([open]) [data-act='+a+']').count()) await p.click('.book-options summary');
+        return p
           .locator('[data-act="' + a + '"]:visible')
           .first()
-          .click(),
-      tab = (i) => p.click('#nav button:nth-child(' + i + ')'),
+          .click(); },
+      tab = async (i) => {
+        if(i===1){await p.click('#nav button:first-child');return act('overview');}
+        await p.click('#nav button:nth-child(' + (i===2?1:i) + ')');
+      },
       f = (k, v) => p.fill('#modal [name=' + k + ']', v),
       save = async () => {
         await p.click('#submit');
@@ -48,6 +52,41 @@ s.listen(0, '127.0.0.1', async () => {
       };
     const snap = async (name) =>
       p.screenshot({ path: out + '/' + name + '.png', fullPage: name !== 'ledgerNew' });
+    for(const [path,title] of [['/?tab=0#ledger','看账'],['/?tab=2','我的'],['/?view=mobile','看账'],['/bank.html','看账']]){
+      await p.goto(origin+path);
+      await p.waitForSelector('#nav .on');
+      assert.equal(await p.innerText('#title'),title);
+    }
+    await tab(3);
+    await p.waitForSelector('#talk');
+    await p.reload();
+    await p.waitForSelector('#talk');
+    await p.goto(origin+'/');
+    await p.reload();
+    await p.waitForSelector('#rows .item');
+    assert.equal(await p.locator('.calendar,.cash-calendar,.dates,[data-act=calDay]').count(),0);
+    assert(await p.locator('#rows .item').first().evaluate(el=>el.getBoundingClientRect().top<innerHeight));
+    await p.click('#nav button:nth-child(2)');
+    await p.waitForSelector('.m-cap-grid');
+    await p.screenshot({path:out+'/punch-test.png'});
+    await p.click('[data-act=caltoggle]');
+    assert(await p.locator('.m-cap-grid [data-act=date]').count()>=28);
+    await p.click('[data-act=caltoggle]');
+    const selected=await p.getAttribute('.m-cap-grid [data-act=date]','data-val');
+    await p.click('.m-cap-grid [data-act=date]');
+    await p.waitForSelector('.m-sheet[open]');
+    const saved=p.waitForResponse(res=>res.url().endsWith('/api/day') && res.status()===200);
+    await p.click('.m-sheet [data-act=punch][data-val=full]');
+    await saved;
+    await p.waitForTimeout(400);
+    await p.click('.m-sheet [data-act=viewday]');
+    await p.waitForSelector('#modal[open]');
+    assert((await p.innerText('#caption')).includes(selected+' · 全天'));
+    await p.click('#fields [data-act=add]');
+    assert.equal(await p.inputValue('#fields [name=date]'),selected);
+    await p.click('#cancel');
+    await p.goto(origin+'/home');
+    await p.waitForSelector('#rows');
     console.log((await p.innerText('body')).slice(0, 280));
     for(const skin of ['chatgpt','claude','gemini','qwen','glm','kimi','deepseek']){
       await act('themes');
@@ -70,7 +109,30 @@ s.listen(0, '127.0.0.1', async () => {
     await f('label', '测试消费');
     await save();
     await act('check');
+    await p.screenshot({path:out+'/review.png'});
     await act('keep');
+    await save();
+    await p.fill('#query','测试消费');
+    assert.equal(await p.locator('.review-row').count(),1);
+    await act('pickCategory');
+    await p.fill('#categoryQuery','12306');
+    await p.click('#catGrid button:has-text("火车高铁")');
+    await p.waitForSelector('#modal',{state:'hidden'});
+    assert.equal(await p.locator('.review-row').count(),0);
+    await act('undo');
+    await save();
+    await p.fill('#query','');
+    await p.setViewportSize({width:320,height:700});
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=320));
+    await p.setViewportSize({width:390,height:844});
+    await act('pickCategory');
+    await p.screenshot({path:out+'/categories.png'});
+    await p.click('#catGrid [data-id=transport]');
+    assert.equal(await p.locator('#catGrid button:has-text("火车高铁")').count(),1);
+    await p.click('#cancel');
+    await act('chooseCategory');
+    await p.waitForFunction(()=>document.querySelectorAll('.review-row').length===2);
+    await act('undo');
     await save();
     await tab(3);
     await p.fill('#talk input', '记 午餐12，打车23');
@@ -133,7 +195,8 @@ s.listen(0, '127.0.0.1', async () => {
     await f('value', '5');
     await save();
     await p.reload();
-    await p.waitForSelector('.hero');
+    await p.waitForSelector('#rows');
+    assert.equal(await p.innerText('#title'),'看账');
     await tab(3);
     await p.fill('#talk input', '把13元改成晚餐');
     await p.click('#talk button');
@@ -160,6 +223,20 @@ s.listen(0, '127.0.0.1', async () => {
     await cancel();
     await act('forecast');
     await cancel();
+    await tab(4);
+    await act('source');
+    await f('name','家教');
+    await f('rate','150');
+    await f('unit','节');
+    await save();
+    await p.screenshot({path:out+'/income.png'});
+    await tab(3);
+    await talk('今天上了三节家教');
+    await p.waitForSelector('#earnPreview');
+    assert((await p.innerText('#earnPreview')).includes('450'));
+    await save();
+    await talk('本月应收');
+    assert((await p.innerText('#chat')).includes('家教 450') || (await p.innerText('#chat')).includes('家教 ¥450'));
     await tab(4);
     await act('adjust');
     await f('name', '兼职校对');
@@ -288,6 +365,14 @@ s.listen(0, '127.0.0.1', async () => {
     await p.click('#submit');
     await exported;
     await act('check');
+    await act('habits');
+    assert((await p.innerText('#fields')).includes('自动分类 · 3 笔'));
+    await inside('edit');
+    assert((await p.innerText('#fields')).includes('人工确认一致'));
+    await cancel();
+    await act('habits');
+    await inside('toggleHabits');
+    await save();
     await act('learnMany');
     await save();
     await act('associate');
