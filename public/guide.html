@@ -3,35 +3,45 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#086b56">
+  <meta name="theme-color" content="#EFF6FC">
   <meta name="referrer" content="no-referrer">
   <title>自动记账绑定教程 · 薪动账本</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <script defer src="/account/guide.js"></script>
   <style>
     :root {
-      --bg: #f3f7f5;
-      --card: #ffffff;
-      --ink: #12211c;
-      --muted: #526860;
-      --brand: #086b56;
-      --brand-soft: #e3f4ee;
-      --line: #d6e4de;
+      --bg: #EFF6FC;
+      --card: rgba(255,255,255,.78);
+      --ink: #0F1B2E;
+      --muted: #475D7A;
+      --brand: #1E5CE6;
+      --brand-soft: #E5EEFF;
+      --line: #DBE7F6;
       --warn-bg: #fff8e6;
       --warn-line: #f0cf7d;
       --warn-ink: #6a4c00;
-      --radius: 18px;
+      --radius: 22px;
     }
     * { box-sizing: border-box; }
     html { -webkit-text-size-adjust: 100%; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(ellipse at 8% 0%, #D5E9FF, transparent 45%),
+        radial-gradient(ellipse at 94% 85%, #E1E6FF, transparent 50%), var(--bg);
+      background-attachment: fixed;
+      overflow-wrap: anywhere;
       color: var(--ink);
       line-height: 1.6;
-      padding: 0 14px 48px;
+      padding: env(safe-area-inset-top) 14px calc(48px + env(safe-area-inset-bottom));
     }
+    .panel, .pill-card, .cta, .ios-test article {
+      -webkit-backdrop-filter: blur(20px) saturate(145%);
+      backdrop-filter: blur(20px) saturate(145%);
+      box-shadow: 0 3px 9px #0e14200a, 0 12px 32px #0e142010;
+    }
+    button, a, summary { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+    .btn:active, .nav-link:active, .install:active { opacity: .78; }
     .wrap { max-width: 760px; margin: 0 auto; }
     header {
       padding: 18px 0 12px;
@@ -52,12 +62,12 @@
       padding: 7px 14px; border-radius: 999px; text-decoration: none;
     }
     .hero {
-      background: linear-gradient(135deg, #086b56 0%, #0d8d71 100%);
+      background: linear-gradient(135deg, #1543B5, #1E5CE6 55%, #3B82F6);
       color: #fff;
       border-radius: 22px;
       padding: 24px 20px;
       margin-bottom: 14px;
-      box-shadow: 0 12px 28px rgba(8, 107, 86, 0.16);
+      box-shadow: 0 12px 28px rgba(30, 92, 230, 0.16);
     }
     .hero small {
       display: inline-block;
@@ -71,14 +81,14 @@
     .hero p { margin: 0; opacity: 0.92; font-size: 14px; }
     .pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
     .pill-card {
-      background: var(--card); border: 1px solid var(--line);
+      background: var(--card); border: 1px solid #ffffffc2;
       border-radius: 14px; padding: 12px 10px; text-align: center;
     }
     .pill-card strong { display: block; font-size: 14px; color: var(--brand); margin-bottom: 2px; }
     .pill-card span { font-size: 12px; color: var(--muted); }
     .panel {
       background: var(--card);
-      border: 1px solid var(--line);
+      border: 1px solid #ffffffc2;
       border-radius: var(--radius);
       padding: 18px 16px;
       margin-bottom: 14px;
@@ -100,7 +110,7 @@
       border: 1px solid var(--line);
       border-radius: 14px;
       padding: 13px 14px;
-      background: #fafdfc;
+      background: #F4F8FD;
       display: grid;
       grid-template-columns: 30px 1fr;
       gap: 10px;
@@ -116,13 +126,13 @@
     .step p { margin: 0; font-size: 13.5px; color: var(--muted); }
     .copy-box {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      background: #fff; border: 1px dashed #8bbdaf;
+      background: #fff; border: 1px dashed #98BBFF;
       border-radius: 10px; padding: 8px 10px; margin-top: 8px;
     }
     .copy-box code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; word-break: break-all; color: var(--ink); }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      border-radius: 10px; padding: 8px 13px; font-size: 13px; font-weight: 600;
+      border-radius: 999px; padding: 8px 13px; font-size: 13px; font-weight: 600;
       cursor: pointer; text-decoration: none; border: 1px solid var(--line);
       background: #fff; color: var(--ink); white-space: nowrap;
     }
@@ -140,13 +150,13 @@
     .mock-row {
       display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 6px 0;
-      border-bottom: 1px solid #edf3f0;
+      border-bottom: 1px solid #EDF2F9;
     }
     .mock-row:last-child { border-bottom: 0; }
     .mock-row span { color: var(--muted); }
     .mock-row strong { color: var(--brand); text-align: right; word-break: break-all; }
     details {
-      border-top: 1px solid #edf3f0;
+      border-top: 1px solid #EDF2F9;
       padding: 10px 0 2px;
       margin-top: 8px;
     }
@@ -162,14 +172,14 @@
       text-align: center;
       padding: 20px 16px;
       background: var(--card);
-      border: 1px solid var(--line);
+      border: 1px solid #ffffffc2;
       border-radius: var(--radius);
     }
     .cta h2 { margin: 0 0 6px; font-size: 18px; }
     .cta p { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
     .toast {
       position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-      background: #12211c; color: #fff; padding: 9px 16px;
+      background: #0F1B2E; color: #fff; padding: 9px 16px;
       border-radius: 999px; font-size: 13px; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
       z-index: 99;
     }
@@ -182,7 +192,7 @@
     :is(#iphone,#banks24):target ~ #banks { display:block }
     .ios-test .install { display:block; padding:13px; text-align:center; border-radius:14px;
       background:white; color:var(--brand); font-weight:700; text-decoration:none; margin-top:20px }
-    .ios-test article { background:white; padding:18px; border-radius:18px; border:1px solid var(--line) }
+    .ios-test article { background:var(--card); padding:18px; border-radius:var(--radius); border:1px solid var(--line) }
     .ios-test p { margin:8px 0; font-size:15px }
     .ios-test footer { color:var(--muted); font-size:14px; padding:12px 4px }
   </style>

@@ -169,12 +169,47 @@ function mutate(s, b, bank) {
         override: 'transfer',
         pair: k === id ? b.other : id,
       });
+  } else if (action === 'offset' || action === 'dismissOffset') {
+    const current = view(s, bank);
+    const hint = current.hints.find((item) => item.type === 'offset' && item.id === id && item.other === b.other);
+    if (action === 'dismissOffset') {
+      check(hint || current.entries.some((entry) => entry.id === id && entry.autoOffset && entry.pair === b.other),
+        '销账候选已变更');
+      s.dismissed.push(id + '|' + b.other);
+    } else if (b.mode === 'refund') {
+      check(hint && hint.partial, '销账候选已变更');
+      const inc = current.entries.find((item) => item.id === id);
+      const orig = current.entries.find((item) => item.id === b.other);
+      check(inc && orig && purchase(orig) && inc.amount < orig.amount, '销账候选已变更');
+      check(amountSum(current.entries.filter((y) => y.original === orig.id)) + inc.amount <= orig.amount, '累计退款超过原支出');
+      const meta = (s.meta[id] ??= {});
+      Object.assign(meta, { override: 'refund', original: b.other, offsetRefund: true, confirmed: true });
+      delete meta.skipLearning;
+      delete meta.categoryReview;
+    } else {
+      check(hint, '销账候选已变更');
+      for (const key of [id, b.other]) {
+        const meta = (s.meta[key] ??= {});
+        Object.assign(meta, { override: 'ignored', pair: key === id ? b.other : id, offset: true, confirmed: true });
+        delete meta.skipLearning;
+        delete meta.categoryReview;
+      }
+    }
   } else if (action === 'unpair') {
-    const k = s.meta[id]?.pair;
-    check(k && s.meta[k]?.pair === id);
-    for (const key of [k, id]) {
-      delete s.meta[key].pair;
-      delete s.meta[key].override;
+    const other = s.meta[id]?.pair;
+    if (other) {
+      check(s.meta[other]?.pair === id);
+      if (s.meta[id].offset) s.dismissed.push(id + '|' + other);
+      for (const key of [other, id]) {
+        delete s.meta[key].pair;
+        delete s.meta[key].override;
+        delete s.meta[key].offset;
+        delete s.meta[key].confirmed;
+      }
+    } else {
+      const entry = visible().find((item) => item.id === id && item.autoOffset);
+      check(entry?.pair, '销账关系已变更');
+      s.dismissed.push(id + '|' + entry.pair);
     }
   } else if (action === 'associate') {
     const list = visible(),
@@ -197,7 +232,14 @@ function mutate(s, b, bank) {
     overlay(row).original = orig.id;
   } else if (action === 'detach') {
     check(row && s.meta[id]?.original);
+    const orig = s.meta[id].original;
     delete s.meta[id].original;
+    if (s.meta[id].offsetRefund) {
+      s.dismissed.push(id + '|' + orig);
+      delete s.meta[id].offsetRefund;
+      delete s.meta[id].override;
+      delete s.meta[id].confirmed;
+    }
   } else if (action === 'profile') {
     check(Number.isInteger(b.minutes) && b.minutes >= 0 && b.minutes <= 720);
     check(['warm', 'brief', 'fun'].includes(b.style));
@@ -279,6 +321,7 @@ function mutate(s, b, bank) {
     }
     check(s.rows.length > start, '这些订单已导入，无需重复记账');
   } else if (action === 'remove') {
+    check(!s.meta[id]?.pair, '请先解除配对');
     check(
       row?.manual &&
         !view(s, bank).links.some((l) => l.id === id || l.other === id) &&

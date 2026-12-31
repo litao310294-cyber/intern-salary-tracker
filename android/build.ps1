@@ -1,6 +1,10 @@
 $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 $sdk="$env:LOCALAPPDATA\ledger-sdk"
+if(!(Test-Path "$sdk\android-35\android.jar")){
+ $alt="$env:LOCALAPPDATA\Packages\OpenAI.Codex_2p2nqsd0c76g0\LocalCache\Local\ledger-sdk"
+ if(Test-Path "$alt\android-35\android.jar"){ $sdk=$alt }
+}
 $bt="$sdk\android-15"
 $jar="$sdk\android-35\android.jar"
 $env:JAVA_HOME=Split-Path (Split-Path (Get-Command javac.exe).Source)
@@ -25,4 +29,6 @@ if(!(Test-Path $key)){
 }
 Invoke-BuildStage "$bt\apksigner.bat" sign --ks $key --ks-pass pass:android --out "$dir\test.apk" "$dir\aligned.apk"
 Invoke-BuildStage "$bt\apksigner.bat" verify --verbose "$dir\test.apk"
-Copy-Item "$dir\test.apk" ledger-test.apk
+Copy-Item "$dir\test.apk" ledger-test.apk -Force
+Copy-Item "$dir\test.apk" "..\public\ledger-android.apk" -Force
+Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue

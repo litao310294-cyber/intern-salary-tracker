@@ -1254,15 +1254,21 @@
       ? ` · 含${todayMetrics.extra > 0 ? '补贴' : '扣款'} ${wagePlain(Math.abs(todayMetrics.extra))}`
       : '';
 
+    const modeChip = (label) =>
+      `<button type="button" class="m-quick-mode-btn" data-act="quickpay" aria-label="快捷切换计薪方式与单价">${esc(label)}${icon('chevD')}</button>`;
+
     let heroBlock = '', trackBlock = '', actsBlock = '', perNum = '', perMeta = '';
     if (payMode === 'per_session') {
       const todayCnt = Array.isArray(todayRec.sessions) ? todayRec.sessions.length : 0;
       const periodCnt = summary.sessionCount || 0;
       heroBlock = `
         <section class="m-punch-hero">
-          <div class="m-punch-hero-lbl">今日按次收入 · ${todayCnt} 次</div>
+          <div class="m-punch-hero-top">
+            <span class="m-punch-hero-lbl">今日计次收入 · ${todayCnt} 次</span>
+            ${modeChip('计次 · 换模式/改价')}
+          </div>
           <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(todayMetrics.grossPay, 2)}</div>
-          <div class="m-punch-cap">轻触下方按钮可重复记次 · 随时可删</div>
+          <div class="m-punch-cap">轻触下方卡片可重复计次 · 点「改金额」随时调整</div>
           ${proactivePillHtml(L)}
         </section>`;
       trackBlock = `<section class="m-daybar sess">
@@ -1272,8 +1278,9 @@
       actsBlock = `<div class="m-acts-row">
         <span class="m-acts-summary">今日合计 <b>${wagePlain(todayMetrics.grossPay)}</b>${extraTag}</span>
         <div class="m-pill-group">
-          <button type="button" class="m-glass-pill" data-act="clearsessions" data-val="${todayKey}">${icon('undo')}清空今日</button>
-          <button type="button" class="m-glass-pill" data-act="date" data-val="${todayKey}">${icon('note')}备注</button>
+          <button type="button" class="m-glass-pill primary" data-act="quickpay">${icon('note')}改金额</button>
+          <button type="button" class="m-glass-pill" data-act="clearsessions" data-val="${todayKey}">${icon('undo')}清空</button>
+          <button type="button" class="m-glass-pill" data-act="date" data-val="${todayKey}">备注</button>
         </div>
       </div>`;
       perNum = wagePlain(summary.totalGrossPay);
@@ -1282,9 +1289,12 @@
       const mw = Number(s.monthlyWage) || 0;
       heroBlock = `
         <section class="m-punch-hero">
-          <div class="m-punch-hero-lbl">固定月薪</div>
+          <div class="m-punch-hero-top">
+            <span class="m-punch-hero-lbl">固定月薪</span>
+            ${modeChip('月薪 · 换模式/改价')}
+          </div>
           <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(mw, 2)}</div>
-          <div class="m-punch-cap">${mw > 0 ? '无需每日打卡 · 收入簿登记请假及工作量' : '还没填月工资 · 点右下「我的」去设置'}</div>
+          <div class="m-punch-cap">${mw > 0 ? '无需每日打卡 · 收入簿登记请假及工作量' : '点右上按钮直接填月工资'}</div>
           ${proactivePillHtml(L)}
         </section>`;
       trackBlock = `<section class="m-daybar monthly">
@@ -1294,7 +1304,7 @@
             <strong>本期应发估算 ${wagePlain(mw + summary.totalExtra)}</strong>
             <small>固定月薪 ${wagePlain(mw)}${summary.totalExtra ? ` · 补贴/扣款 ${wagePlain(summary.totalExtra)}` : ''}</small>
           </div>
-          <button type="button" class="m-pill-cta" data-act="settings">改月薪</button>
+          <button type="button" class="m-pill-cta" data-act="quickpay">改月薪</button>
         </div>
       </section>`;
       actsBlock = `<div class="m-acts-row">
@@ -1309,7 +1319,10 @@
     } else {
       heroBlock = `
         <section class="m-punch-hero">
-          <div class="m-punch-hero-lbl">今日已赚</div>
+          <div class="m-punch-hero-top">
+            <span class="m-punch-hero-lbl">今日已赚</span>
+            ${modeChip(`日薪 ${wagePlain(s.fullDayWage)} · 切换`)}
+          </div>
           <div class="m-punch-hero-num" id="mHeroNum">${heroMoney(L.earned, 3)}</div>
           <div class="m-punch-cap" id="mHeroCap">${esc(L.text)}</div>
           ${proactivePillHtml(L)}
@@ -1398,9 +1411,10 @@
 
   function tick(step = true) {
     if (!active || document.hidden) return;
+    const waving = Date.now() < petWaveUntil;
     const fabCanvas = find('#mAgentCanvas');
-    if (step) petFrame = (petFrame + 1) % 24;
-    if (fabCanvas) drawPetCanvas(fabCanvas, Date.now() < petWaveUntil ? 3 : 6, petFrame);
+    if (step) petFrame = waving ? (petFrame + 1) % 24 : 0;
+    if (fabCanvas) drawPetCanvas(fabCanvas, waving ? 3 : 6, waving ? petFrame : 0);
     if (tab !== 1) return;
     const canvas = find('#mPetWalker');
     if (!canvas) return;
@@ -1421,8 +1435,8 @@
       const sPm = find('#mStrip-pm');
       if (sPm) sPm.style.width = L.pmPct.toFixed(2) + '%';
     }
-    const row = Date.now() < petWaveUntil ? 3 : (payMode === 'daily' ? L.petRow : 6);
-    drawPetCanvas(canvas, row, petFrame);
+    const row = waving ? 3 : 6;
+    drawPetCanvas(canvas, row, waving ? petFrame : 0);
   }
 
   /* ==================== Tab 3: Profile & Character Theme Picker ==================== */
@@ -1686,43 +1700,47 @@
       </form>`);
   }
 
-  function settingsSheet() {
+  function settingsSheet(compact = true) {
     const s = attendance.settings;
     const payMode = s.payMode || 'daily';
-    const presets = sessionPresetsOf();
+    const presets = sessionPresetsOf().slice(0, 4);
     const field = (key, title, type = 'number', attrs = 'min="0" step="0.01"') =>
       `<div class="m-form-group"><label class="m-form-label">${title}</label><input class="m-input" name="${key}" type="${type}" ${attrs} value="${esc(s[key] ?? '')}"></div>`;
-    const presetRows = [0, 1, 2, 3].map(i => {
-      const p = presets[i] || { label: '', amount: '' };
-      return `<div class="m-preset-row">
-        <input class="m-input" name="plabel_${i}" maxlength="12" placeholder="${i < 2 ? '按钮名称（如：单节课）' : '留空不启用'}" value="${esc(p.label)}">
-        <input class="m-input" name="pamt_${i}" type="number" min="0" max="1000000" step="0.01" placeholder="金额(元)" value="${p.amount ? esc(p.amount) : ''}">
-      </div>`;
-    }).join('');
-    openSheet('计薪方式与薪资设置', `<form data-form="settings">
+    const rowHtml = (i, p = { label: '', amount: '' }, hidden = false) => `<div class="m-preset-row" data-prow="${i}" ${hidden ? 'hidden' : ''}>
+      <input class="m-input" name="plabel_${i}" maxlength="12" placeholder="名称（如：单节课）" value="${esc(p.label)}">
+      <input class="m-input" name="pamt_${i}" type="number" min="0" max="1000000" step="0.01" placeholder="元" value="${p.amount ? esc(p.amount) : ''}">
+      <button type="button" class="m-preset-del" data-delrow="${i}" aria-label="删除此档">×</button>
+    </div>`;
+    const visibleCount = Math.max(1, presets.length);
+    const presetRows = [0, 1, 2, 3].map(i => rowHtml(i, presets[i] || { label: '', amount: '' }, i >= visibleCount)).join('');
+    openSheet(compact ? '切换工作方式与单价' : '计薪方式与薪资设置', `<form data-form="settings">
       <div class="m-form-group">
-        <label class="m-form-label">计薪方式（双端同步）</label>
         <div class="m-seg3" role="radiogroup">
-          ${[['daily', '日薪打卡'], ['per_session', '按次计薪'], ['monthly', '固定月薪']].map(([v, t]) =>
+          ${[['daily', '按天日薪'], ['per_session', '按次/课时'], ['monthly', '固定月薪']].map(([v, t]) =>
             `<label class="m-seg3-opt"><input type="radio" name="payMode" value="${v}" ${payMode === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}
         </div>
       </div>
       <div id="mModeDaily" ${payMode === 'daily' ? '' : 'hidden'}>
-        <div class="m-form-pair">${field('fullDayWage', '每日工资 (元)')}${field('halfDayWage', '半天工资 (元)')}</div>
-        <label class="m-check-row"><input type="checkbox" name="autoHalfWage" ${s.autoHalfWage ? 'checked' : ''}> 半天工资自动按一半折算</label>
+        <div class="m-form-pair">${field('fullDayWage', '每天工资 (元)')}${field('halfDayWage', '半天工资 (元)')}</div>
+        <label class="m-check-row"><input type="checkbox" name="autoHalfWage" ${s.autoHalfWage ? 'checked' : ''}> 半天自动按一半折算</label>
       </div>
       <div id="mModeSession" ${payMode === 'per_session' ? '' : 'hidden'}>
-        <p class="m-sheet-sub" style="margin:4px 0 8px">设置 1–4 个快捷按钮，完全替换上午/下午打卡，可无限重复点击（如：单节课 40 / 连堂课 80 / 晚课 100）</p>
-        ${presetRows}
+        <p class="m-sheet-sub" style="margin:2px 0 8px">直接改下方按钮的名称和金额，保存立刻生效：</p>
+        <div id="mPresetList">${presetRows}</div>
+        <button type="button" class="m-ghost-btn" id="mAddPresetBtn" ${visibleCount >= 4 ? 'hidden' : ''}>＋ 添加一个档位（最多 4 个）</button>
       </div>
       <div id="mModeMonthly" ${payMode === 'monthly' ? '' : 'hidden'}>
         ${field('monthlyWage', '每月固定工资 (元)', 'number', 'min="0" max="10000000" step="1"')}
-        <p class="m-sheet-sub" style="margin:-4px 0 8px">月薪无需天天打卡。如涉及请假扣薪折算，可在「收入簿」精细登记。</p>
       </div>
-      <div class="m-form-pair">${field('workStartTime', '上班时间', 'time', '')}${field('workEndTime', '下班时间', 'time', '')}</div>
-      <div class="m-form-group"><label class="m-form-label">计时时区</label><select class="m-select" name="timezoneMode">${document.getElementById('setTimezone').innerHTML}</select></div>
-      <div class="m-form-pair">${field('cycleStartDay', '计薪起始日 (1–28)', 'number', 'min="1" max="28"')}${field('payday', '发薪日 (1–28)', 'number', 'min="1" max="28"')}</div>
-      <button class="m-primary-btn" type="submit">保存设置</button>
+      <details class="m-more-cfg" ${compact ? '' : 'open'}>
+        <summary>更多设置（上下班时间 / 发薪日 / 时区）</summary>
+        <div class="m-more-cfg-body">
+          <div class="m-form-pair">${field('workStartTime', '上班时间', 'time', '')}${field('workEndTime', '下班时间', 'time', '')}</div>
+          <div class="m-form-group"><label class="m-form-label">计时时区</label><select class="m-select" name="timezoneMode">${document.getElementById('setTimezone').innerHTML}</select></div>
+          <div class="m-form-pair">${field('cycleStartDay', '计薪起始日 (1–28)', 'number', 'min="1" max="28"')}${field('payday', '发薪日 (1–28)', 'number', 'min="1" max="28"')}</div>
+        </div>
+      </details>
+      <button class="m-primary-btn" type="submit" style="margin-top:12px">保存</button>
     </form>`);
     const form = sheet.querySelector('form');
     const fields = form.elements;
@@ -1734,6 +1752,32 @@
       sheet.querySelector('#mModeMonthly').hidden = m !== 'monthly';
     };
     form.querySelectorAll('input[name="payMode"]').forEach(r => r.addEventListener('change', syncMode));
+    const refreshAddBtn = () => {
+      const rows = [...sheet.querySelectorAll('[data-prow]')];
+      const shown = rows.filter(r => !r.hidden);
+      const addBtn = sheet.querySelector('#mAddPresetBtn');
+      if (addBtn) addBtn.hidden = shown.length >= 4;
+      shown.forEach(r => {
+        const del = r.querySelector('[data-delrow]');
+        if (del) del.disabled = shown.length <= 1;
+      });
+    };
+    sheet.querySelector('#mAddPresetBtn')?.addEventListener('click', () => {
+      const next = [...sheet.querySelectorAll('[data-prow]')].find(r => r.hidden);
+      if (!next) return;
+      next.hidden = false;
+      next.querySelector('input[type="text"], input:not([type])')?.focus();
+      refreshAddBtn();
+    });
+    sheet.querySelectorAll('[data-delrow]').forEach(b => b.addEventListener('click', () => {
+      const row = b.closest('[data-prow]');
+      const shown = [...sheet.querySelectorAll('[data-prow]')].filter(r => !r.hidden);
+      if (!row || shown.length <= 1) return;
+      row.querySelectorAll('input').forEach(inp => { inp.value = ''; });
+      row.hidden = true;
+      refreshAddBtn();
+    }));
+    refreshAddBtn();
     const syncHalf = () => {
       fields.halfDayWage.readOnly = fields.autoHalfWage.checked;
       if (fields.autoHalfWage.checked && Number.isFinite(fields.fullDayWage.valueAsNumber)) {
@@ -1906,10 +1950,10 @@
       return openSheet('选择计薪方式 · 第 2 / 3 步', `
         <form data-form="onboarding">
           <div class="m-form-group">
-            <label class="m-form-label">计薪方式</label>
+            <label class="m-form-label">计薪方式（之后可在打卡页顶部随时切换）</label>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-              <button type="button" class="m-sub-pill ${obMode === 'daily' ? 'active' : ''}" data-act="obmode" data-val="daily">按天算薪</button>
-              <button type="button" class="m-sub-pill ${obMode === 'per_session' ? 'active' : ''}" data-act="obmode" data-val="per_session">按次/课时</button>
+              <button type="button" class="m-sub-pill ${obMode === 'daily' ? 'active' : ''}" data-act="obmode" data-val="daily">日薪打卡</button>
+              <button type="button" class="m-sub-pill ${obMode === 'per_session' ? 'active' : ''}" data-act="obmode" data-val="per_session">计次打卡</button>
               <button type="button" class="m-sub-pill ${obMode === 'monthly' ? 'active' : ''}" data-act="obmode" data-val="monthly">固定月薪</button>
             </div>
           </div>
@@ -1918,17 +1962,17 @@
             <input class="m-input" type="number" name="obFullDayWage" min="0" step="0.01" value="${esc(s.fullDayWage || 200)}">
           </div>
           <div class="m-form-group" id="obFieldSession" ${obMode === 'per_session' ? '' : 'hidden'}>
-            <label class="m-form-label">单次 / 单节课金额（元）</label>
-            <input class="m-input" type="number" name="obSessionAmount" min="1" step="0.01" value="${esc((s.sessionPresets?.[0]?.amount) || 40)}">
-            <small style="color:var(--muted);display:block;margin-top:4px;">保存后会先帮你配好「单次 / 双次」快捷按钮，后续可到「我的」增改最多 4 档。</small>
+            <label class="m-form-label">每次 / 每节课金额（元）</label>
+            <input class="m-input" type="number" name="obSessionAmount" min="0" step="0.01" value="${esc((s.sessionPresets?.[0]?.amount) || 40)}">
+            <small style="color:var(--muted);display:block;margin-top:4px;">保存后会先帮你配好「记一次 / 记两次」快捷按钮，后续可点打卡页右上「设单价」增改最多 4 档。</small>
           </div>
           <div class="m-form-group" id="obFieldMonthly" ${obMode === 'monthly' ? '' : 'hidden'}>
             <label class="m-form-label">固定月薪（元/月）</label>
             <input class="m-input" type="number" name="obMonthlyWage" min="0" step="0.01" value="${esc(s.monthlyWage || 0)}">
           </div>
-          <div style="display:flex;gap:8px;">
+          <div class="m-ob-actions">
             <button type="button" class="m-ghost-btn" data-act="obstep" data-val="1">上一步</button>
-            <button class="m-primary-btn" type="submit" style="flex:1;">下一步</button>
+            <button type="submit" class="m-primary-btn">下一步</button>
           </div>
         </form>
       `);
@@ -2149,7 +2193,7 @@
       sheet.querySelectorAll('[data-act="sign"]').forEach(b => b.classList.toggle('on', Number(b.dataset.val) === sheetSign));
       return;
     }
-    if (attendance.privacy && ['agentsheet', 'agentquick', 'quick', 'edit', 'triage', 'inlineassign', 'settings', 'budgetsheet', 'goalsheet', 'limit', 'csv', 'json'].includes(act)) {
+    if (attendance.privacy && ['agentsheet', 'agentquick', 'quick', 'edit', 'triage', 'inlineassign', 'settings', 'opensettings', 'quickpay', 'budgetsheet', 'goalsheet', 'limit', 'csv', 'json'].includes(act)) {
       return notify('请先关闭隐私隐藏');
     }
     guard(async () => {
@@ -2267,7 +2311,21 @@
           tab = 0;
           scrollTo(0, 0);
           break;
-        case 'settings': if(attendance.settings.bookSince && window.salaryWorkspace) return location.assign('/payroll'); return settingsSheet();
+        case 'settings': return settingsSheet(false);
+        case 'opensettings':
+        case 'quickpay': return settingsSheet(true);
+        case 'quickmode': {
+          if (!['daily', 'per_session', 'monthly'].includes(val)) return;
+          if ((attendance.settings.payMode || 'daily') === val) return;
+          await write('settings', { payMode: val, onboardingCompleted: true });
+          const hint = val === 'per_session'
+            ? '已切换为计次打卡，点右上「设单价」可自定义档位'
+            : val === 'monthly'
+              ? '已切换为固定月薪'
+              : '已切换为日薪打卡';
+          notify(hint);
+          return;
+        }
         case 'agentsheet': return agentSheet();
         case 'agentquick': return sendAgent(val);
         case 'addsession': {

@@ -137,6 +137,201 @@ function fixture(t, bank = []) {
     return d;
   };
 }
+const debit = { ...base, date: '2026-03-01', merchant: '', label: '移动支付支出', amount: 500, balance: undefined };
+const credit = { ...debit, id: 'in', date: '2026-03-31', kind: 'credit', label: '移动支付入账', received: 3 };
+const pairIds = { id: credit.id, other: debit.id };
+const offsets = (data) => data.hints.filter((hint) => hint.type === 'offset');
+function assertCancelled(data, automatic) {
+  const { stats, pending } = C.report({ ...data, today: credit.date });
+  assert.deepEqual([stats.spent, stats.netSpent, stats.income, stats.totals.refund], [0, 0, 0, 0]);
+  assert.deepEqual(Object.keys(stats.details), []);
+  assert.deepEqual(pending, []);
+  assert.deepEqual(data.hints, []);
+  assert.equal(data.entries.length, 2);
+  for (const entry of data.entries) {
+    assert.equal(entry.override, 'ignored');
+    assert.equal(entry.pair, entry.id === debit.id ? credit.id : debit.id);
+    assert.equal(entry.offset, true);
+    assert.equal(entry.confirmed, true);
+    assert.equal(!!entry.autoOffset, automatic);
+  }
+}
+test('安卓隐私通知第 30 天同额收款：确认、撤销、反向解除并保留原始流水', (context) => {
+  const bank = [Object.freeze({ ...debit }), Object.freeze({ ...credit })];
+  const run = fixture(context, bank);
+  const initial = run();
+  assert.deepEqual(initial.hints, [{ ...pairIds, type: 'offset', sameMerchant: false, dayDiff: 30,
+    reason: '相隔 30 天同金额支出与转回，确认是否同一笔并销账' }]);
+  assert.throws(() => run({ action: 'offset', id: 'in', other: 'missing' }));
+  assertCancelled(run({ action: 'offset', ...pairIds }), false);
+  assert.deepEqual(run({ action: 'undo' }).hints, initial.hints);
+  assertCancelled(run({ action: 'offset', ...pairIds }), false);
+  const restored = run({ action: 'unpair', id: debit.id });
+  assert.deepEqual(restored.entries, initial.entries);
+  assert.deepEqual(restored.hints, []);
+  const report = C.report({ ...restored, today: credit.date });
+  assert.equal(report.stats.spent, 500);
+  assert.equal(report.stats.income, 500);
+  assert.equal(report.pending.length, 1);
+  assertCancelled(run({ action: 'undo' }), false);
+});
+test('分开保留跨读取生效，拒绝过期候选和错误配对', (context) => {
+  const bank = [debit, credit];
+  const run = fixture(context, bank);
+  assert.throws(() => run({ action: 'dismissOffset', id: 'in', other: 'missing' }));
+  const initial = run();
+  run({ action: 'dismissOffset', ...pairIds });
+  assert.deepEqual(run().entries, initial.entries);
+  assert.deepEqual(run().hints, []);
+  assert.throws(() => run({ action: 'offset', ...pairIds }));
+  assert.deepEqual(run({ action: 'undo' }).hints, initial.hints);
+  bank[1] = { ...credit, amount: 501 };
+  assert.throws(() => run({ action: 'offset', ...pairIds }));
+});
+test('同商户唯一全额退款仅在视图自动销账，解除或拒绝后不再自动抵消', (context) => {
+  const bank = [{ ...debit, merchant: ' Ａ BC 店 ' }, { ...credit, kind: 'refund', title: 'abc店' }];
+  const run = fixture(context, bank);
+  assertCancelled(run(), true);
+  assert.deepEqual(run({ action: 'unpair', id: credit.id }).entries, bank.slice().reverse());
+  assert.equal(run().hints[0].type, 'refund');
+  assertCancelled(run({ action: 'undo' }), true);
+  const restored = run({ action: 'dismissOffset', id: debit.id, other: credit.id });
+  assert.equal(M.summarize(restored.ledger).totals.refund, 500);
+  assert.equal(M.summarize(restored.ledger).spent, 500);
+  assert.deepEqual(restored.entries, bank.slice().reverse());
+});
+test('45 天只提示真实同商户，通用摘要、不同商户和相差 1 分不销账', (context) => {
+  const later = { ...credit, date: '2026-04-15', kind: 'refund' };
+  const shop = { ...debit, merchant: '甲店' };
+  const data = fixture(context, [shop, { ...later, merchant: '甲店' }])();
+  assert.deepEqual(data.hints.map((hint) => hint.type), ['offset']);
+  assert.equal(data.hints[0].dayDiff, 45);
+  assert.equal(data.hints[0].sameMerchant, true);
+  for (const bank of [[shop, { ...later, merchant: '乙店' }], [debit, later],
+    [debit, { ...later, label: debit.label }], [debit, { ...credit, amount: 501 }]]) {
+    const result = fixture(context, bank)();
+    assert.deepEqual(offsets(result), []);
+    assert(!result.entries.some((entry) => entry.offset));
+  }
+});
+test('同日时间或接收时间容差精确到两分钟，拒绝倒序和无效日期', (context) => {
+  const out = { ...debit, time: '12:00:00', received: 200000 };
+  const inc = { ...credit, date: out.date };
+  for (const [change, count] of [[{ time: '11:58:00' }, 1], [{ time: '11:57:59' }, 0],
+    [{ time: '', received: 80000 }, 1], [{ time: '', received: 79999 }, 0],
+    [{ date: '2026-02-28' }, 0], [{ date: '2026-02-30' }, 0], [{ date: '2026-3-01' }, 0]]) {
+    assert.equal(offsets(fixture(context, [out, { ...inc, ...change }])()).length, count);
+  }
+});
+test('先到的转回优先按订单、商户、渠道和距离匹配，每笔只用一次，多候选退款不自动销账', (context) => {
+  const out = { ...debit, merchant: '甲', channel: '微信支付' };
+  const inc = { ...credit, merchant: '甲', originalRef: 'receipt', kind: 'refund' };
+  const bank = [
+    { ...out, id: 'order', merchant: '乙', ref: 'receipt' },
+    { ...out, id: 'shop' },
+    { ...debit, id: 'far', date: '2026-03-04' },
+    { ...debit, id: 'near', date: '2026-03-10' },
+    { ...out, id: 'other', merchant: '丙', date: '2026-03-11' },
+    ...[1, 2, 3, 4, 5, 6].map((hour) => ({ ...inc, time: `0${hour}:00`, id: 'in' + hour, kind: hour === 1 ? 'refund' : 'transferIn' })),
+  ];
+  for (const rows of [bank, bank.slice().reverse()]) {
+    const data = fixture(context, rows)();
+    assert.deepEqual(data.hints.map((hint) => [hint.id, hint.type, hint.other]),
+      ['order', 'shop', 'near', 'far', 'other'].map((id, index) => ['in' + (index + 1), 'offset', id]));
+  }
+});
+test('CSV 原交易号通过已合并明细匹配银行支出；人工已确认分类只提示不自动销账', (context) => {
+  const run = fixture(context, [base]);
+  const refund = { ...imported, type: 'refund', unlinked: true, date: '2026-03-17',
+    label: '退款', ref: 'csv-refund', originalRef: imported.ref };
+  const data = run({ action: 'add', rows: [imported, refund] });
+  assert.equal(data.links.length, 1);
+  assert(data.entries.every((entry) => entry.autoOffset));
+  const manual = fixture(context, [{ ...debit, confirmed: true, override: 'food', merchant: '甲' },
+    { ...credit, kind: 'refund', merchant: '甲' }])();
+  assert.deepEqual(manual.hints.map((hint) => hint.type), ['offset']);
+});
+test('跳过已确认收入、已关联退款、拆分、忽略、划转和无效金额', (context) => {
+  for (const override of ['income', 'salary']) {
+    const run = fixture(context, [debit, credit]);
+    assert.deepEqual(offsets(run({ action: 'edit', id: credit.id, category: override })), []);
+  }
+  for (const change of [{ parts: [{ category: 'food', amount: 500 }] }, { original: 'other' },
+    { override: 'ignored' }, { override: 'transfer' }, { to: 'cash' }, { receipt: true },
+    { merged: 'other' }, { hidden: true }, { pair: 'other' }, { kind: 'pending' }])
+    assert.deepEqual(offsets(fixture(context, [{ ...debit, ...change }, credit])()), []);
+  for (const invalid of [0, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])
+    assert.deepEqual(offsets(fixture(context, [{ ...debit, amount: invalid }, { ...credit, amount: invalid }])()), []);
+  const partial = { ...credit, kind: 'refund', id: 'partial', amount: 100, original: debit.id };
+  assert.deepEqual(offsets(fixture(context, [debit, partial, credit])()), []);
+});
+test('原订单的部分退款不能与同商户另一笔同额支出销账', (context) => {
+  const original = { ...debit, merchant: '甲店', origin: 'ali', ref: 'order', amount: 1200 };
+  const third = { ...original, id: 'third', ref: 'another', amount: 500 };
+  const refund = { ...credit, kind: 'refund', merchant: '甲店', origin: 'ali', originalRef: 'order' };
+  const data = fixture(context, [original, third, refund])();
+  assert.deepEqual(data.hints.map((hint) => [hint.type, hint.options]), [['refund', [original.id]]]);
+  assert(!data.entries.some((entry) => entry.offset));
+});
+test('手工支出和导入收款可销账，不改变账户实际余额或留下孤立配对', (context) => {
+  const run = fixture(context);
+  const data = run({ action: 'add', rows: [
+    { type: 'expense', date: debit.date, amount: 500, label: '垫付', account: 'cash', category: 'unknown' },
+    { type: 'income', date: credit.date, amount: 500, label: '收款', account: 'ali', category: 'income', origin: 'ali' },
+  ] });
+  const [hint] = offsets(data);
+  const cancelled = run({ action: 'offset', id: hint.id, other: hint.other });
+  assert.deepEqual(cancelled.accounts, data.accounts);
+  assert.equal(M.summarize(cancelled.ledger).income, 0);
+  assert.equal(M.summarize(cancelled.ledger).spent, 0);
+  assert.throws(() => run({ action: 'remove', id: hint.id }), /解除配对/);
+  assert.deepEqual(run({ action: 'unpair', id: hint.other }).entries, data.entries);
+});
+test('同商户近额退回（2.00 退 1.96）：支持冲减净支 0.04、解除不再重弹，也支持直接全额销账', (context) => {
+  const out = { ...debit, merchant: '优衣库', label: '优衣库', amount: 200 };
+  const inc = { ...credit, date: '2026-03-05', merchant: '优衣库', label: '优衣库', amount: 196 };
+  const run = fixture(context, [out, inc]);
+  const initial = run();
+  assert.equal(initial.hints.length, 1);
+  assert.equal(initial.hints[0].type, 'offset');
+  assert.equal(initial.hints[0].partial, true);
+  assert.equal(initial.hints[0].diff, 4);
+  const refunded = run({ action: 'offset', mode: 'refund', id: inc.id, other: out.id });
+  const r1 = C.report({ ...refunded, today: inc.date });
+  assert.equal(r1.stats.spent, 200);
+  assert.equal(r1.stats.totals.refund, 196);
+  assert.equal(r1.stats.netSpent, 4);
+  assert.equal(r1.stats.income, 0);
+  assert.deepEqual(offsets(refunded), []);
+  const detached = run({ action: 'detach', id: inc.id });
+  assert.deepEqual(offsets(detached), []);
+  assert.equal(C.report({ ...detached, today: inc.date }).stats.income, 196);
+  const full = fixture(context, [out, inc]);
+  const zeroed = full({ action: 'offset', id: inc.id, other: out.id });
+  const r2 = C.report({ ...zeroed, today: inc.date });
+  assert.deepEqual([r2.stats.spent, r2.stats.netSpent, r2.stats.income], [0, 0, 0]);
+});
+test('平台支付与商家直退（淘宝支付/支付宝支付 -> 旗舰店）：同额跨月与 30 天内近额均提示，超额或过小差额不误弹', (context) => {
+  const tbOut = { ...debit, merchant: '支付宝-淘宝', label: '淘宝支付', amount: 2980 };
+  const shopExact45 = { ...credit, date: '2026-04-15', merchant: '某某官方旗舰店', label: '某某官方旗舰店', amount: 2980 };
+  const h45 = offsets(fixture(context, [tbOut, shopExact45])());
+  assert.equal(h45.length, 1);
+  assert.equal(h45[0].dayDiff, 45);
+  assert.equal(h45[0].partial, undefined);
+  const tb2 = { ...debit, merchant: '淘宝支付', label: '淘宝支付', amount: 200 };
+  const shop196 = { ...credit, date: '2026-03-08', merchant: '某某淘宝店', label: '某某淘宝店', amount: 196 };
+  const hNear = offsets(fixture(context, [tb2, shop196])());
+  assert.equal(hNear.length, 1);
+  assert.equal(hNear[0].partial, true);
+  assert.equal(hNear[0].diff, 4);
+  for (const bad of [
+    [tb2, { ...shop196, amount: 150 }],
+    [tb2, { ...shop196, amount: 204 }],
+    [{ ...debit, merchant: '甲店', amount: 200 }, { ...shop196, merchant: '乙店', amount: 196 }],
+  ]) {
+    assert.deepEqual(offsets(fixture(context, bad)()), []);
+  }
+});
 test('银行先到或后到均只计一次，分离可恢复，原始通知不变', (t) => {
   const bank = [],
     run = fixture(t, bank);

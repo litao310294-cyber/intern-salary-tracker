@@ -185,11 +185,36 @@
 
   function mail(state) {
     const pilot = state.iosDevice ? `<section class="panel">
-      <h2>银行通知 · iPhone / 安卓</h2>
-      <p>仅接收匹配的交易通知，可能包含尾号、时间、金额和渠道。两端共用一个设备名额，有效期 90 天。请勿分享授权码或已绑定的快捷指令。</p>
-      <p>${state.iosDevice.expires ? '有效期至 '+when(state.iosDevice.expires)+' · '+(state.iosDevice.lastSeen?'最近收到 '+when(state.iosDevice.lastSeen):'等待首笔通知') : '尚未授权'}</p>
-      <div class="buttons">${state.iosDevice.expires ? button('iosRevoke','撤销授权','danger') : button('iosIssue','生成设备授权码','primary')}</div>
+      <div class="line"><h2>手机自动记账（iPhone + 安卓通用）</h2><span class="pill ${state.iosDevice.expires ? 'ok' : ''}">${state.iosDevice.expires ? '已开启' : '未开启'}</span></div>
+      <p><strong>自动记账由你开启，随时可以撤销。</strong>无需提供银行卡密码、支付密码或短信验证码。</p>
+      <p><strong>谁能看到？</strong> 同步后，服务器保存交易记录。具备相应权限的运维人员可能查看账目。隐藏金额只影响屏幕显示。</p>
+      ${location.protocol==='http:'?'<p role="alert"><strong>当前网页使用 HTTP。</strong> 授权码和账目信息可能被截获，请勿用真实数据测试。</p>':''}
+      <details class="mt"><summary>手机会读取、发送和保存什么？</summary>
+      <p><strong>安卓 v0.9</strong> 系统通知权限可能覆盖所有应用。助手先核对来源，仅在本机分析所选应用的通知标题和内容，可能包含聊天消息。未绑定时仅在本机保留最近 10 条摘要。</p>
+      <p>绑定后只发送设备码、来源、金额、交易类型，以及识别出的卡尾号、时间和支付渠道。通知原文、商户备注和余额不作为上传字段。自动识别可能出错，请核对。明文备用通道默认关闭，旧版可能自动降级到 HTTP，请更新。</p>
+      <p><strong>iPhone 快捷指令</strong> 根据动作配置，可能把通知正文发给中转服务和账本服务器。请先检查筛选条件，避免转发聊天、验证码或余额。</p>
+      <p><strong>停止与清除</strong> 在网页撤销设备码可停止该码写入。安卓可在系统设置关闭通知使用权，iPhone 可关闭自动化。清除本机记录或撤销授权不会删除云端历史账目。</p></details>
+      <p class="hint">授权码用于写入账本，请勿分享授权码、专属链接或绑定后的快捷指令。</p>
+      <p class="hint">${state.iosDevice.expires ? '有效期至 '+when(state.iosDevice.expires)+' · '+(state.iosDevice.lastSeen?'最近入账 '+when(state.iosDevice.lastSeen):'等待首笔消费通知') : '所有注册用户均可自助开启：先生成你的专属授权码，再按手机系统选下方按钮（90 天有效，随时可撤销重建）'}</p>
+      <div class="buttons">
+        ${state.iosDevice.expires ? button('iosIssue','重新生成授权码 / 链接','outline') + button('iosRevoke','撤销','danger') : button('iosIssue','生成专属授权码与链接','primary')}
+        <a class="btn outline" href="/ledger-android.apk?v=9" download="xindong-ledger.apk" rel="noreferrer">下载安卓记账助手 APK</a>
+        <a class="btn outline" href="/ledger-ios.shortcut" rel="noreferrer">下载 iPhone 快捷指令</a>
+      </div>
       <div id="iosResult" role="status"></div>
+      <details class="mt"><summary>安卓手机 3 步配置（直接装官方小 APK，免第三方软件）</summary>
+        <ol class="mt">
+          <li><h3>安装并打开「薪动账本」APK</h3><p>点上方「下载安卓记账助手 APK」（v0.9），安装后打开。</p></li>
+          <li><h3>粘贴你的专属授权码</h3><p>点上方「生成专属授权码与链接」复制 <code>xd1_...</code>（或整条链接），在 APK 里点「粘贴设备授权码」绑定。</p></li>
+          <li><h3>勾选银行并开通知权限</h3><p>勾选你要自动记账的银行 / 微信支付 / 支付宝，点「管理通知使用权」放行。小米/vivo/OPPO/华为若权限置灰，先点 APK 里的「应用详情」允许受限设置并将省电设为无限制。</p></li>
+        </ol>
+      </details>
+      <details class="mt"><summary>iPhone 两种配置方式（二选一，30 秒搞定）</summary>
+        <ol class="mt">
+          <li><h3>方式 A（推荐 · 一键导入快捷指令）</h3><p>点上方「生成专属授权码与链接」→ 复制 <strong>设备授权码（xd1_…）</strong> → 点「下载 iPhone 快捷指令」导入 → 弹窗里粘贴授权码 → 在自动化里勾选要记账的银行/微信/支付宝 App 并开启「立即运行」即可。</p></li>
+          <li><h3>方式 B（免下载 · 1 条链接手动建）</h3><p>在 iPhone「快捷指令」→「自动化」→「＋」→「收到通知」→ 选银行/微信/支付宝并勾选「立即运行」→ 添加「获取 URL 内容」→ 粘贴上方生成的 <strong>专属 HTTPS 推送链接</strong> → 展开选择 <strong>POST</strong>，请求体选 <strong>JSON</strong>（键填 <code>notice</code>，值选「快捷指令输入」；或请求体直接选「文件」并选「快捷指令输入」）→ 完成。</p></li>
+        </ol>
+      </details>
     </section>` : state.iosProbe?.expires > Date.now() ? `<section class="panel">
       <h2>iPhone 银行通知 · 联通测试</h2>
       <p>在 iOS 27 上添加后，检查银行列表并开启自动化。仅发送连接请求，不传通知正文，不入账。测试截止 ${when(state.iosProbe.expires)}。</p>
@@ -389,7 +414,35 @@
     admin: ['运营管理', admin, identity + 'admin']
   };
 
+  let themedUser, themeScript;
+  function syncTheme() {
+    if (user === themedUser) return;
+    themedUser = user;
+    if (!user) {
+      window.LedgerTheme?.applyTheme('deepseek');
+      return;
+    }
+    const current = user;
+    if (!window.LedgerTheme && !themeScript) {
+      themeScript = document.createElement('script');
+      themeScript.src = '/ledger-theme.js?v=20261230';
+      themeScript.onerror = () => { themeScript = null; };
+      document.head.append(themeScript);
+    }
+    const month = new Date().toISOString().slice(0, 7);
+    fetch('/api/payroll?month=' + month, {
+      headers: { 'X-Workspace': current.csrf }, cache: 'no-store', redirect: 'error'
+    }).then(response => response.ok ? response.json() : null).catch(() => null).then(data => {
+      const apply = () => {
+        if (user === current) window.LedgerTheme?.applyTheme(data?.skin || 'deepseek');
+      };
+      if (window.LedgerTheme) apply();
+      else themeScript?.addEventListener('load', apply, { once: true });
+    });
+  }
+
   async function render(result) {
+    syncTheme();
     if (view === 'recovery') return;
     const ticket = ++generation;
     const hash = location.hash.slice(1);
@@ -529,16 +582,19 @@
     const { action, id, disabled } = btn.dataset;
     if (action==='iosIssue' || action==='iosRevoke') return run(async()=>{
       const result=byId('iosResult');
-      if(action==='iosRevoke' && !confirm('撤销后，已绑定设备将无法继续写入账本。'))return;
+      if(action==='iosRevoke' && !confirm('撤销后，旧链接/设备将无法继续写入账本。'))return;
       const data=await request('/api/ios/device',{action:action==='iosIssue'?'issue':'revoke'});
       if(!data.device)return render();
       if(!result?.isConnected)return;
       btn.hidden=true;
-      result.innerHTML='<p>仅显示一次。复制到安卓助手的「粘贴设备授权码」或 iPhone 快捷指令，请勿发送给他人。</p><input readonly aria-label="设备授权码"><div class="buttons">'+button('iosRevoke','撤销授权','danger')+'</div>';
-      const input=result.querySelector('input');
-      input.value=data.device;
-      input.onclick=()=>input.select();
-      input.select();
+      const origin = data.pushOrigin || 'https://ledger.crestkit.cn';
+      const pushUrl = origin + '/api/ios/push/' + data.device;
+      result.innerHTML='<p class="mt"><strong>① 设备授权码（安卓 APK / iPhone 快捷指令通用，仅显示一次）：</strong></p>'
+        + codeBox(data.device)
+        + '<p class="mt"><strong>② 专属 HTTPS 推送链接（iPhone 手动建快捷指令直接粘贴到 URL 栏）：</strong></p>'
+        + codeBox(pushUrl)
+        + '<p class="hint">以上两者绑定同一账号，切勿发给他人。微信内若无法下载 APK，请点右上角「…」选择「在浏览器打开」。</p>'
+        + '<div class="buttons"><a class="btn primary" href="/ledger-android.apk?v=9" download="xindong-ledger.apk" rel="noreferrer">下载安卓 APK</a><a class="btn outline" href="/ledger-ios.shortcut" rel="noreferrer">下载 iPhone 快捷指令</a>'+button('iosRevoke','撤销此授权','danger')+'</div>';
     });
     run(async () => {
       if (byId('warning')) byId('warning').hidden = true;

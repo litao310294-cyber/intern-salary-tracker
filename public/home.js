@@ -32,12 +32,43 @@
   const sections = ['home','book','ai','income','me'];
   const tabs = ['收支分析', '看账', 'AI 伙伴', '收入', '我的'];
   const icons = [
-    'M3 10L12 3L21 10V21H15V14H9V21H3Z',
-    'M5 3H20V21H5Q3 21 3 19V5Q3 3 5 3M4 17H20M8 8H15',
-    'M3 12Q11 11 12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12M19 2V6M17 4H21',
-    'M3 20H21M5 16V11M12 16V7M19 16V3',
-    'M5 21V19A7 6 0 0 1 19 19V21M12 3A4 4 0 1 1 11.99 3',
+    '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h14a2 2 0 0 1 2 2v2"/><path d="M3 5v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 12h-4a2 2 0 0 0 0 4h4v-4Z"/>',
+    '<rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/><path d="m9 15 2 2 4-4"/>',
+    '<path d="M3 12Q11 11 12 3Q13 11 21 12Q13 13 12 21Q11 13 3 12Z"/>',
+    '<path d="M3 20H21M5 16V11M12 16V7M19 16V3"/>',
+    '<circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/>',
   ];
+  const strokes = {
+    check: 'M20 12a8 8 0 1 1-5-7.4M9 11l3 3 9-10',
+    quick: 'M4 5h16v12H9l-5 4ZM8 10h8m-8 3h4',
+    book: 'M4 4h16v16H4ZM8 9h8m-8 5h5',
+    csv: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+    filter: 'M3 5h18l-7 8v6l-4 2v-8Z',
+    download: 'M12 16V3M7 8l5-5 5 5M4 15v5h16v-5',
+    batch: 'M4 7V4h13M7 20V7h13v13ZM10 13l2 2 5-5',
+    log: 'M3 11a9 9 0 1 1 2 7M3 5v6h6m3-4v6l3 2',
+    group: 'M3 5h7l2 3h9v11H3Z',
+    undo: 'M9 5 3 11l6 6M3 11h11q7 0 7 8',
+    themes: 'M12 3a9 9 0 1 0 0 18c4 0-2-6 3-6h2a4 4 0 0 0 4-4c0-5-5-8-9-8ZM7 12h.6m1.1-4h.6m4-1h.6m2.7 3h.6',
+    profile: 'M4 8h5m4 0h7M4 16h9m4 0h3M9 6h4v4H9ZM13 14h4v4h-4Z',
+    memory: 'M5 20V5q0-2 2-2h12v18H7a2 2 0 0 1 0-4h12M10 3v7l2-2 2 2V3',
+    prefs: 'M12 3 4 6v5q0 6 8 10 8-4 8-10V6ZM9 12l2 2 4-5',
+    mail: 'M5 3h14v18H5ZM10 18h4M8 8l4 3 4-3',
+    habits: 'M3 3h9l9 9-9 9-9-9ZM8 8h.5',
+    backups: 'M7 18a5 5 0 0 1-.8-9.9 6 6 0 0 1 11.6 1A4.5 4.5 0 0 1 17 18M12 21V11m-4 4 4-4 4 4',
+    feedback: 'M4 14v-3a8 8 0 0 1 16 0v6q0 4-8 4M4 11h3v6H4Zm13 0h3v6h-3Z',
+    admin: 'M4 4h6v6H4Zm10 0h6v6h-6ZM4 14h6v6H4Zm10 0h6v6h-6Z',
+    sample: 'M3 7l9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10',
+    bank: 'M3 5h18v14H3ZM3 10h18M7 15h3',
+    job: 'M3 7h18v13H3ZM9 7V4h6v3M3 12q9 3 18 0M12 12v3',
+    payslip: 'M5 21V3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2ZM9 10h6m-6 4h4',
+    adjust: 'M12 3a9 9 0 1 0 .01 0M12 7v6l4 2',
+  };
+  const symbols = { wallet: icons[0], attendance: icons[1], overview: icons[3], user: icons[4] };
+  const glyph = (key) => '<svg aria-hidden="true" viewBox="0 0 24 24">' +
+    (symbols[key] || '<path d="' + strokes[key] + '"/>') + '</svg>';
+  const iconButton = (act, text, icon = act) =>
+    '<button type="button" data-act="' + act + '" data-id="">' + glyph(icon) + esc(text) + '</button>';
   let d,
     r,
     tab = Math.max(0, sections.indexOf(new URLSearchParams(location.search).get('section') || 'book')),
@@ -71,25 +102,102 @@
       (!x.manual && Number.isFinite(x.received) ? '邮件 ' + M.localTime(x.received).slice(5, 16) : '');
     return [x.date, clock, x.manual ? '' : M.channelOf(x)].filter(Boolean).join(' ');
   }
+  const CAT_COLOR = {
+    food: '#F59E0B', transport: '#3B82F6', shopping: '#8B5CF6', ai: '#6366F1',
+    living: '#0EA57A', health: '#EF4444', learning: '#4F46E5', fun: '#EC4899',
+    subscription: '#0284C7', social: '#F43F5E', travel: '#06B6D4', vehicle: '#64748B',
+    pet: '#CA8A04', other: '#94A3B8', salary: '#16A34A', income: '#10B981',
+    refund: '#0EA5E9', transfer: '#64748B', unknown: '#D97706', pending: '#D97706', ignored: '#94A3B8'
+  };
+  const CAT_SVG = {
+    food: '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
+    transport: '<rect x="4" y="3" width="16" height="14" rx="3"/><path d="M4 11h16M8 17l-2 4m10-4 2 4M8.5 14h.01M15.5 14h.01"/>',
+    shopping: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
+    ai: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z"/>',
+    living: '<path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/>',
+    health: '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+    learning: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+    fun: '<rect x="2" y="6" width="20" height="12" rx="4"/><path d="M6 12h4m-2-2v4m7-1h.01M17 11h.01"/>',
+    subscription: '<path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48 2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48 2.83-2.83"/>',
+    social: '<rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/>',
+    travel: '<path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2 9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3Z"/>',
+    vehicle: '<path d="M19 17h2c.6 0 1-.4 1-1v-3l-4-3-2-4H8L6 10l-4 3v3c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>',
+    pet: '<circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/>',
+    salary: '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    income: '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>',
+    refund: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    transfer: '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>',
+    unknown: '<circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3m.08 4h.01"/>',
+    pending: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    other: '<circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/><circle cx="5" cy="12" r="1.2"/>'
+  };
+  let catAll = false;
+  function catIcon(group, channel = '', sm = false) {
+    const g = CAT_SVG[group] ? group : 'other';
+    const ch = String(channel || '');
+    const badge = ch.includes('微信') || ch.includes('财付通')
+      ? '<span class="h-ch wx">微</span>'
+      : ch.includes('支付宝')
+        ? '<span class="h-ch ali">支</span>'
+        : '';
+    return `<span class="h-cat-ic ${esc(g)}${sm ? ' sm' : ''}" style="--ic:${CAT_COLOR[g] || '#64748B'}"><svg viewBox="0 0 24 24">${CAT_SVG[g]}</svg>${badge}</span>`;
+  }
+  function yenRich(c, prefix = '') {
+    if (!Number.isFinite(c)) return '<span class="h-money">待核对</span>';
+    const neg = c < 0;
+    const str = (Math.abs(c) / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const [whole, dec] = str.split('.');
+    const sym = prefix || (neg ? '−' : '');
+    return `<span class="h-money"><span class="h-msym">${esc(sym)}¥</span>${whole}<span class="h-mdec">.${dec}</span></span>`;
+  }
+  function dayCaption(dateStr) {
+    if (!dateStr) return '未知日期';
+    const parts = dateStr.split('-').map(Number);
+    if (parts.length !== 3) return dateStr;
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    const wk = '日一二三四五六'[dt.getDay()];
+    return `${dateStr === d?.today ? '今天 · ' : ''}${parts[1]}月${parts[2]}日 周${wk}`;
+  }
   function line(x) {
-    const sign = x.kind === 'pending' ? '' : M.outgoing(x) ? '-' : '+';
-    const meta = [
-      when(x),
-      x.manual ? [srcName[x.origin], accounts()[x.account]].filter(Boolean).join(' · ') : '银行',
-      x.product || x.supplement,
-      x.workCost ? '工作支出' : '',
-      (x.learned ? '自动分类 · ' : '') + title(x),
-      x.categoryReview || (M.classify(x).category === 'unknown' && !x.parts ? '点此选分类' : ''),
-      x.group,
-      x.note,
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    return `<button class="item" data-act="edit" data-id="${esc(x.id)}"><span>${esc(label(x))}<small>${esc(meta)}</small></span><b>${sign}${yen(x.amount)}</b></button>`;
+    const info = M.classify(x);
+    const out = M.outgoing(x);
+    const sign = x.kind === 'pending' ? '' : out ? '−' : '+';
+    const ch = x.manual ? [srcName[x.origin], accounts()[x.account]].filter(Boolean).join(' · ') : M.channelOf(x) || '银行';
+    const clock = x.exactTime || x.time || (!x.manual && Number.isFinite(x.received) ? M.localTime(x.received).slice(11, 16) : '');
+    const catName = x.parts ? x.parts.map((p) => M.display(p.category)).slice(0, 2).join(' / ') : title(x);
+    const sub = [clock, ch, catName, x.product || x.supplement, x.group].filter(Boolean).join(' · ');
+    const badge = x.offset
+      ? `<span class="h-flag muted">${x.autoOffset ? '自动销账' : '已销账'}</span>`
+      : x.kind === 'pending'
+      ? '<span class="h-flag warn">待核对</span>'
+      : info.category === 'unknown' && !x.parts
+        ? '<span class="h-flag warn">待分类</span>'
+        : x.categoryReview
+          ? '<span class="h-flag warn">待确认</span>'
+          : x.learned
+            ? '<span class="h-flag rule">自动</span>'
+            : '';
+    return `<button type="button" class="txRow${x.offset ? ' isOffset' : ''}" data-act="edit" data-id="${esc(x.id)}">
+      ${catIcon(info.category, x.manual ? '' : M.channelOf(x))}
+      <div class="txBody">
+        <div class="txTitle">${esc(label(x))}</div>
+        <div class="txSub">${esc(sub)}</div>
+        ${x.note ? `<div class="txNote">${esc(x.note)}</div>` : ''}
+      </div>
+      <div class="txRight">
+        <b class="txAmt${!out && x.kind !== 'pending' ? ' in' : ''}">${x.kind === 'pending' ? '待核对' : yenRich(x.amount, sign)}</b>
+        ${badge}
+      </div>
+    </button>`;
   }
   function pet() {
     const skin = /^(deepseek|gemini|kimi|qwen|glm|chatgpt|claude)$/.test(d.skin) ? d.skin : 'deepseek';
-    return `<div class="bar"><button type="button" data-act="grow" aria-label="查看伙伴成长" class="pet" style="background-image:url(/pets/${skin}/spritesheet.png)"></button><div><b>${esc(nick())} · Lv.${1 + Math.floor(r.xp / 10)}</b><small>已归类 ${r.xp} 笔，再完成 ${10 - (r.xp % 10)} 笔升级</small></div></div>`;
+    return `<div class="companion">
+      <button type="button" data-act="grow" aria-label="查看伙伴成长" class="pet" style="background-image:url(/pets/${skin}/spritesheet.png)"></button>
+      <div><b>${esc(nick())}</b><span class="level">Lv.${1 + Math.floor(r.xp / 10)}</span>
+        <progress aria-label="伙伴升级进度" max="10" value="${r.xp % 10}"></progress>
+        <small>已归类 ${r.xp} 笔，再完成 ${10 - (r.xp % 10)} 笔升级</small>
+      </div></div>`;
   }
   function home() {
     const n = checkTotal();
@@ -150,14 +258,124 @@
   }
   function rows() {
     const list = filtered();
+    const shown = list.slice(0, limit);
+    const groups = new Map();
+    for (const x of shown) {
+      const k = x.date || '未知';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(x);
+    }
+    let body = '';
+    for (const [dateKey, items] of groups) {
+      const st = M.summarize(items);
+      const parts = [];
+      if (st.spent) parts.push('支 ' + yen(st.spent));
+      if (st.income) parts.push('收 ' + yen(st.income));
+      body += `<div class="txGroup">
+        <div class="txDayHead"><strong>${esc(dayCaption(dateKey))}</strong><span>${esc(parts.join(' · '))}</span></div>
+        <div class="txCard">${items.map(line).join('')}</div>
+      </div>`;
+    }
     return (
       (q || Object.keys(criteria).length
-        ? '<small>' + list.length + ' 笔 · 支出 ' + yen(M.summarize(list).spent) + '</small>'
+        ? '<div class="filterMeta"><span>共 ' + list.length + ' 笔 · 支出 ' + yen(M.summarize(list).spent) + '</span>' + (criteria.category ? btn('catpick', '清除分类筛选 ×', criteria.category, 'chipClear') : '') + '</div>'
         : '') +
-      list.slice(0, limit).map(line).join('') +
-      (list.length > limit ? btn('more', '继续加载') : '') +
-      (!list.length ? '<p class="tip">当前没有符合条件的记录</p>' : '')
+      body +
+      (list.length > limit ? '<div class="moreWrap">' + btn('more', '加载更多流水', '', 'ghostBtn') + '</div>' : '') +
+      (!list.length ? '<div class="emptyState">暂无符合条件的流水，点右上「＋ 记一笔」或开启自动记账</div>' : '')
     );
+  }
+  function bookChartHtml() {
+    const todayStr = d.today || new Date().toISOString().slice(0, 10);
+    const [yy, mm, dd] = todayStr.split('-').map(Number);
+    const daysInMonth = new Date(yy, mm, 0).getDate();
+    const curPrefix = `${yy}-${String(mm).padStart(2, '0')}-`;
+    const prevDate = new Date(yy, mm - 2, 1);
+    const prevDays = new Date(prevDate.getFullYear(), prevDate.getMonth() + 1, 0).getDate();
+    const prevPrefix = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}-`;
+
+    const curDay = new Array(daysInMonth).fill(0);
+    const prevDay = new Array(prevDays).fill(0);
+    for (const x of d.entries) {
+      if (!M.purchases.includes(M.classify(x).category)) continue;
+      if (x.date?.startsWith(curPrefix)) {
+        const idx = Number(x.date.slice(8, 10)) - 1;
+        if (idx >= 0 && idx < daysInMonth) curDay[idx] += x.amount;
+      } else if (x.date?.startsWith(prevPrefix)) {
+        const idx = Number(x.date.slice(8, 10)) - 1;
+        if (idx >= 0 && idx < prevDays) prevDay[idx] += x.amount;
+      }
+    }
+    const upto = Math.min(dd, daysInMonth);
+    const curCum = []; let acc = 0;
+    for (let i = 0; i < upto; i++) { acc += curDay[i]; curCum.push(acc); }
+    const prevCum = []; let pAcc = 0;
+    for (let i = 0; i < prevDays; i++) { pAcc += prevDay[i]; prevCum.push(pAcc); }
+
+    const hasPrev = pAcc > 0;
+    const curAt = curCum.at(-1) || 0;
+    const prevAt = hasPrev && upto > 0 ? prevCum[Math.min(upto - 1, prevCum.length - 1)] : 0;
+    let badge = '';
+    if (hasPrev && upto > 0) {
+      const diff = prevAt - curAt;
+      badge = diff >= 0
+        ? `<span class="cmpPill good">比上月同期少花 ${yen(diff)}</span>`
+        : `<span class="cmpPill bad">比上月同期多花 ${yen(-diff)}</span>`;
+    } else if (curAt > 0) {
+      badge = '<span class="cmpPill neutral">本月累计消费趋势</span>';
+    }
+    if (curAt === 0 && !hasPrev) return '';
+
+    const W = 330, H = 92, top = 10, bottom = 6;
+    const maxVal = Math.max(curAt, hasPrev ? pAcc : 0, 100) * 1.12;
+    const xOf = (i, len) => (i / Math.max(1, len - 1)) * W;
+    const yOf = (v) => H - bottom - (v / maxVal) * (H - top - bottom);
+    const curve = (values, length) => values.map((value, index) => {
+      const end = xOf(index, length).toFixed(1);
+      const height = yOf(value).toFixed(1);
+      if (!index) return `M0,${height}`;
+      const middle = xOf(index - 0.5, length).toFixed(1);
+      return `C${middle},${yOf(values[index - 1]).toFixed(1)} ${middle},${height} ${end},${height}`;
+    }).join(' ');
+    const pCur = curve(curCum, daysInMonth);
+    const areaCur = curCum.length ? `${pCur} L${xOf(curCum.length - 1, daysInMonth).toFixed(1)},${H - bottom} L0,${H - bottom} Z` : '';
+    const pPrev = hasPrev ? curve(prevCum, prevCum.length) : '';
+    const cx = curCum.length ? xOf(curCum.length - 1, daysInMonth) : 0;
+    const cy = curCum.length ? yOf(curCum.at(-1)) : H - bottom;
+
+    return `<div class="chartBox">
+      <div class="chartTop">${badge}<span class="chartLeg"><i></i>本月${hasPrev ? '<i class="dash"></i>上月' : ''}</span></div>
+      <svg viewBox="0 0 ${W} ${H}" class="chartSvg" role="img" aria-label="本月累计消费趋势">
+        <defs><linearGradient id="hBookArea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" style="stop-color:var(--accent)" stop-opacity="0.22"/><stop offset="100%" style="stop-color:var(--accent)" stop-opacity="0"/></linearGradient></defs>
+        <line x1="0" x2="${W}" y1="${H - bottom}" y2="${H - bottom}" class="chartAxis"/>
+        ${pPrev ? `<path d="${pPrev}" class="chartPrev"/>` : ''}
+        ${areaCur ? `<path d="${areaCur}" fill="url(#hBookArea)"/>` : ''}
+        ${pCur ? `<path d="${pCur}" class="chartCur"/>` : ''}
+        ${curCum.length ? `<circle cx="${cx}" cy="${cy}" r="7" class="chartGlow"/><circle cx="${cx}" cy="${cy}" r="3.5" class="chartDot"/>` : ''}
+      </svg>
+      <div class="chartLabels"><span>${mm}.1</span><span>${mm}.${Math.ceil(daysInMonth / 2)}</span><span>${mm}.${daysInMonth}</span></div>
+    </div>`;
+  }
+  function bookCategoryHtml() {
+    const groups = M.purchases.filter((k) => r.stats.totals[k] > 0).sort((a, b) => r.stats.totals[b] - r.stats.totals[a]);
+    if (!groups.length) return '';
+    const shown = catAll ? groups : groups.slice(0, 4);
+    const activeCat = criteria.category || '';
+    return `<section class="catCard">
+      <div class="secHead"><h3>本月支出分类</h3>${groups.length > 4 ? btn('catall', catAll ? '收起' : `全部 ${groups.length} 类`, '', 'textBtn') : ''}</div>
+      <div class="catList">${shown.map((k) => {
+        const amtVal = r.stats.totals[k];
+        const pct = r.stats.spent > 0 ? (100 * amtVal / r.stats.spent) : 0;
+        const color = CAT_COLOR[k] || '#0EA57A';
+        return `<button type="button" class="catRow${activeCat && activeCat !== k ? ' dim' : ''}${activeCat === k ? ' active' : ''}" aria-pressed="${activeCat === k}" data-act="catpick" data-id="${esc(k)}">
+          ${catIcon(k, '', true)}
+          <div class="catBody">
+            <div class="catTop"><span class="catName">${esc(M.labels[k])}<small>${r.stats.counts[k] || 0} 笔</small></span><span class="catVal"><b>${yen(amtVal)}</b><small>${pct.toFixed(0)}%</small></span></div>
+            <div class="catTrack"><i style="width:${Math.max(3, pct).toFixed(1)}%;background:${color}"></i></div>
+          </div>
+        </button>`;
+      }).join('')}</div>
+    </section>`;
   }
   function attendanceLabel(x) {
     return x?.am && x.pm ? '全天' : x?.am ? '上午' : x?.pm ? '下午' : '';
@@ -170,17 +388,37 @@
   }
   function book() {
     if(mode==='check')return reviewCards();
-    return `${
-      '<section class="hero ledger-summary"><div class="row"><b>本月净支出</b>'+btn('overview','收支分析')+'</div><strong>'+yen(r.stats.netSpent)+'</strong>'+
-      stats([['本月收入',yen(r.stats.income)],['本月结余',yen(r.stats.income-r.stats.netSpent)]])+'</section>'}
- <div class="row book-options">${btn('check','待核对 · '+checkTotal())}<details><summary>更多工具</summary><div class="actions">${btn('book','所有明细') + btn('csv', '导入账单') + btn('filter', Object.keys(criteria).length ? '调整筛选' : '筛选') + btn('download', '导出所选范围') + btn('batch', '批量修改') + btn('log', '记录') + btn('group', '归组') + btn('undo', '撤销上一步')}</div></details></div>
- <section><div class="row"><h2>收支明细</h2>${btn('quick', '一句话记账')}</div><input id="query" type="search" value="${esc(q)}" placeholder="搜索名称、分类、金额、分组或日期"><div id="rows">${rows()}</div></section>`;
+    const pendingCnt = checkTotal();
+    const net = r.stats.income - r.stats.netSpent;
+    return `<section class="hero ledger-summary">
+      <div class="row"><span class="heroLbl">本月净支出</span>${btn('overview','收支分析 ›','','glassChip')}</div>
+      <div class="heroNum">${yenRich(r.stats.netSpent)}</div>
+      <div class="kpiStrip">
+        <div><small>本月收入</small><b class="in">${yen(r.stats.income)}</b></div>
+        <div><small>本月结余</small><b class="${net < 0 ? 'neg' : ''}">${yen(net)}</b></div>
+      </div>
+      ${bookChartHtml()}
+    </section>
+    <div class="bookToolbar">
+      <button type="button" data-act="check" data-id="" class="toolPill${pendingCnt ? ' warn' : ''}">${glyph('check')}${pendingCnt ? '待核对 <b>' + pendingCnt + '</b>' : '已全部核对'}</button>
+      <button type="button" data-act="quick" data-id="" class="toolPill accent">${glyph('quick')}一句话记账</button>
+      <details class="toolMenu">
+        <summary class="toolPill">更多工具</summary>
+        <div class="toolDrop">${iconButton('book','所有明细') + iconButton('csv','导入账单') +
+          iconButton('filter', Object.keys(criteria).length ? '调整筛选' : '筛选') + iconButton('download','导出范围') +
+          iconButton('batch','批量修改') + iconButton('log','操作记录') + iconButton('group','归组') + iconButton('undo','撤销上一步')}</div>
+      </details>
+    </div>
+    ${bookCategoryHtml()}
+    <div class="feedHead"><h3>收支明细</h3></div>
+    <div class="searchWrap"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="query" aria-label="搜索收支明细" type="search" value="${esc(q)}" placeholder="搜索商户、分类、金额或备注"></div>
+    <div id="rows">${rows()}</div>`;
   }
   function goals() {
     return `<section><div class="row"><h2>储蓄目标</h2>${btn('goal', '新增目标')}</div>
- ${d.goals.map((g) => item(g.name, btn('save', '分配', g.id), yen(g.saved) + ' / ' + yen(g.target)) + '<progress max="' + g.target + '" value="' + g.saved + '"></progress>').join('') || '<small>把钱分到不同目标，已分配金额会从可用额度扣除。</small>'}</section>
+ ${d.goals.map((g) => item(g.name, btn('save', '分配', g.id), yen(g.saved) + ' / ' + yen(g.target)) + '<progress aria-label="储蓄进度" max="' + g.target + '" value="' + g.saved + '"></progress>').join('') || '<small>把钱分到不同目标，已分配金额会从可用额度扣除。</small>'}</section>
  <section><div class="row"><h2>固定支出与订阅</h2>${btn('bill', '新增计划')}</div>
- ${r.bills.map((b) => item(b.name, btn('unbill', '移除', b.id), b.due + ' · ' + yen(b.amount))).join('') || '<small>每月重复提醒和预留，不自动扣钱。</small>'}
+ ${r.bills.map((b) => `<div class="item billRow"><span>${esc(b.name)}<small>${esc(b.due)}</small></span><b>${yen(b.amount)}</b>${btn('unbill', '移除', b.id)}</div>`).join('') || '<small>每月重复提醒和预留，不自动扣钱。</small>'}
  ${C.recurring(d.entries, r.bills)
    .map((x) =>
      item(
@@ -192,18 +430,25 @@
    .join('')}</section>`;
   }
   function mine() {
-    const rows=(title,content)=>'<section class="myList"><h3>'+title+'</h3>'+content+'</section>';
+    const rows = (title, content) => `<section class="myList"><h3>${title}</h3>${content}</section>`;
+    const setting = (icon, url, text) => `<a class="btn" href="${url}">${glyph(icon)}${text}</a>`;
+    const bankTiles = r.cards.cards.map(card => `<div class="accountTile">
+      <span>${glyph('bank')}银行卡 · ${esc(card.tail)}</span><b>${yen(card.balance)}</b><small>最近通知余额</small>
+    </div>`).join('');
+    const wallets = d.accounts.map(account => `<button type="button" class="accountTile" data-act="balance" data-id="${esc(account.id)}">
+      <span>${glyph('wallet')}${esc(account.name)}</span><b>${yen(account.balance)}</b><small>点金额调整期初余额</small>
+    </button>`).join('');
     return '<div class="grid"><div class="stack">'+
-      rows('个人设置',btn('themes','角色与底色')+btn('profile','伙伴偏好与工时')+btn('memory','个人记忆')+btn('prefs','备用金与 AI 数据授权'))+
-      rows('账本管理',btn('iosStatus','iPhone 自动记账')+link('/account#mail','邮件同步')+btn('habits','分类记忆')+btn('overview','收支分析')+
-        btn('backups','账本备份')+btn('log','操作记录')+btn('undo','撤销上一步'))+
-      rows('账号与帮助',link('/account','我的账号与退出登录')+
-        (ws.guest?btn('sample','预览两个月虚构样本'):link('/account#feedback','联系客服与反馈'))+
-        (ws.admin||ws.canReturn?link('/admin',ws.admin?'运营管理':'恢复管理员身份'):''))+
+      rows('个人设置',setting('attendance','/home?section=attendance','打卡模式与单价（日薪 / 计次 / 月薪）')+
+        iconButton('themes','角色与底色')+iconButton('profile','伙伴偏好与工时')+iconButton('memory','个人记忆')+iconButton('prefs','备用金与 AI 数据授权'))+
+      rows('账本管理',setting('mail','/account#mail','手机自动记账（苹果 / 安卓 APK / 邮箱）')+
+        iconButton('habits','分类记忆')+iconButton('overview','收支分析')+iconButton('backups','账本备份')+
+        iconButton('log','操作记录')+iconButton('undo','撤销上一步'))+
+      rows('账号与帮助',setting('user','/account','我的账号与退出登录')+
+        (ws.guest?iconButton('sample','预览两个月虚构样本'):setting('feedback','/account#feedback','联系客服与反馈'))+
+        (ws.admin||ws.canReturn?setting('admin','/admin',ws.admin?'运营管理':'恢复管理员身份'):''))+
       '</div><div class="stack"><section><div class="row"><h2>我的账户</h2>'+btn('account','新增账户')+'</div>'+
-      r.cards.cards.map(c=>item('银行卡 · '+c.tail,yen(c.balance),'最近通知余额')).join('')+
-      d.accounts.map(a=>item(a.name,btn('balance',yen(a.balance),a.id),'点金额调整期初余额')).join('')+
-      btn('move','账户转账')+'</section>'+goals()+wishes()+'</div></div>';
+      '<div class="accounts">'+bankTiles+wallets+'</div>'+btn('move','账户转账','','moveBtn')+'</section>'+goals()+wishes()+'</div></div>';
   }
   const payTypes = {monthly:'固定月薪',daily:'按天',hourly:'按小时',piece:'按次 / 件',project:'按项目',commission:'按比例提成'};
   const payRate = s => s.kind==='commission' ? s.rate/100+'% 提成' : yen(s.rate)+' / '+s.unit;
@@ -249,18 +494,20 @@
   }
   function income() {
     const p=d.payroll;
+    const source = (icon, name, rate, total) =>
+      `${glyph(icon)}<span>${esc(name)}<small>${esc(rate)}</small></span><b>${yen(total)}</b>`;
     const sourceRows=p.incomeSources.map(s=>{
       const total=p.jobs.filter(j=>j.sourceId===s.id).reduce((n,j)=>n+j.total,0);
-      return '<button class="item" data-act="earn" data-id="'+esc(s.id)+'"><span>'+esc(s.name)+'<small>'+esc(payTypes[s.kind]+' · '+payRate(s))+'</small></span><b>'+yen(total)+' ›</b></button>';
+      return `<button type="button" class="item" data-act="earn" data-id="${esc(s.id)}">${source('wallet',s.name,payTypes[s.kind]+' · '+payRate(s),total)}</button>`;
     }).join('');
     const rest=p.jobs.filter(j=>!p.incomeSources.some(s=>s.id===j.sourceId));
-    return '<section class="hero">本月预计应收<br><strong>'+yen(p.expected)+'</strong>'+
+    return '<section class="hero incomeHero"><span class="heroLbl">本月预计应收</span><div class="heroNum">'+yenRich(p.expected)+'</div>'+
       stats([['已核对到账',yen(p.received)],[p.difference<0?'多收':'待到账',yen(Math.abs(p.difference))],['请假扣款',yen(p.deducted)]])+'</section>'+
-      '<section><div class="row"><h2>收入来源</h2>'+btn('source','＋ 添加来源')+'</div>'+
-      item('主业 · '+payTypes[p.plan.mode],yen(p.base+p.extra-p.deducted),'含主业打卡与补扣')+
-      sourceRows+(rest.length?item('其他工作',yen(rest.reduce((n,j)=>n+j.total,0)),rest.length+' 笔'):'')+
-      '<div class="actions">'+link('/payroll','主业设置、请假与收款')+btn('review','工资核对')+'</div></section>'+
-      '<section><div class="actions">'+btn('payslip','本月工资条')+btn('adjust','时薪与补扣')+'</div></section>'+workPanel();
+      '<section class="sources"><div class="row"><h2>收入来源</h2>'+btn('source','＋ 添加来源')+'</div>'+
+      '<div class="item">'+source('job','主业 · '+payTypes[p.plan.mode],'含主业打卡与补扣',p.base+p.extra-p.deducted)+'</div>'+
+      sourceRows+(rest.length?'<div class="item">'+source('wallet','其他工作',rest.length+' 笔',rest.reduce((n,j)=>n+j.total,0))+'</div>':'')+
+      '<div class="payActions"><a class="btn" href="/payroll">'+glyph('job')+'主业设置与请假</a>'+iconButton('review','工资核对','check')+
+      iconButton('payslip','本月工资条')+iconButton('adjust','时薪与补扣')+'</div></section>'+workPanel();
   }
   function incomeCommand(text) {
     if(/^(本月收入来源|我的收入来源|本月应收|还有多少钱没到账)[？?]?$/.test(text)){
@@ -297,12 +544,13 @@
     return false;
   }
   function assistant() {
-    return `<section class="talkPanel">${pet()}<small>${d.scope.summary ? '已授权发送摘要。在线回答只读。' : '默认不向模型发送账本。可直接用下方本地指令。'} ${ws.guest ? '体验账号只使用本地指令。' : ''}</small>
+    return `<section class="partnerCard">${pet()}<small>${d.scope.summary ? '已授权发送摘要。在线回答只读。' : '默认不向模型发送账本。可直接用下方本地指令。'} ${ws.guest ? '体验账号只使用本地指令。' : ''}</small></section>
+ <div class="talkPanel">
  <div id="chat">${!chat.length && !d.profile?.quiet ? '<div class="msg">'+esc(petMessage())+'</div>' : ''}${chat.map(([who, t]) => '<div class="msg ' + who + '">' + esc(t) + '</div>').join('')}</div>
- <div class="actions">${btn('quick','记一笔') + btn('ask','本月结余') + btn('ask','本月应收')}</div>
- <details><summary>更多指令与授权</summary><div class="actions">${btn('ask','消费习惯')+btn('ask','这个月吃饭花了多少')+btn('ask','工作成本')+btn('ask','预算还剩多少')+btn('ask','工资核对')+btn('memory','个人记忆')+btn('prefs','数据授权')+btn('clearChat','清空会话')}</div></details>
- <form id="talk" class="bar" style="margin-top:14px"><input name="text" placeholder="记 午餐18 或 提问…" required maxlength="400" autocomplete="off"><button class="primary">发送</button></form>
- <small>设置收入来源后可输入「家教 3 节」或「零工 2 小时」。所有修改先预览。</small></section>`;
+ <div class="prompts">${btn('quick','记一笔') + btn('ask','本月结余') + btn('ask','本月应收') + btn('ask','消费习惯')}</div>
+ <details><summary>更多指令与授权</summary><div class="actions">${btn('ask','这个月吃饭花了多少')+btn('ask','工作成本')+btn('ask','预算还剩多少')+btn('ask','工资核对')+btn('memory','个人记忆')+btn('prefs','数据授权')+btn('clearChat','清空会话')}</div></details>
+ <form id="talk" class="bar"><input name="text" aria-label="向伙伴提问" placeholder="记 午餐18 或 提问…" required maxlength="400" autocomplete="off"><button class="primary">发送</button></form>
+ <small>设置收入来源后可输入「家教 3 节」或「零工 2 小时」。所有修改先预览。</small></div>`;
   }
   const themeNames={chatgpt:'ChatGPT',deepseek:'DeepSeek',claude:'Claude',gemini:'Gemini',kimi:'Kimi',qwen:'通义千问',glm:'智谱'};
   function selectTheme(){
@@ -321,22 +569,31 @@
   }
   function render() {
     if(d)window.LedgerTheme.applyTheme(d.skin);
+    const thumb = $('avatarThumb');
+    if (thumb && window.LedgerTheme?.active) {
+      thumb.style.backgroundImage = `url('/pets/${window.LedgerTheme.active}/wallpaper.jpg')`;
+    }
     $('title').textContent = mode==='check'?'待核对':tabs[tab];
     document.querySelector('main [data-act=add]').hidden=tab!==1 || locked || mode==='check';
     $('content').innerHTML = locked
-      ? '隐私模式已开启'
+      ? '<section class="emptyState">隐私模式已开启，点右上眼睛图标恢复显示</section>'
       : d
         ? [home, book, assistant, income, mine][tab]()
-        : '正在读取…';
+        : '<section class="emptyState">正在读取…</section>';
     $('nav').innerHTML = ['看账','打卡', ...tabs.slice(2)]
       .map(
         (t, i) =>
-          `<button class="${(i === 0 ? 1 : i === 1 ? -1 : i) === tab ? 'on' : ''}" data-act="tab" data-id="${i}"><svg viewBox="0 0 24 24"><path d="${i===1 ? 'M4 5H20V21H4ZM4 10H20M8 3V7M16 3V7M9 15L11 17L15 13' : icons[i||1]}"/></svg>${t}</button>`,
+          `<button class="${(i === 0 ? 1 : i === 1 ? -1 : i) === tab ? 'on' : ''}" data-act="tab" data-id="${i}"><svg viewBox="0 0 24 24">${icons[i]}</svg><span>${t}</span></button>`,
       )
       .join('');
     if ($('chat')) $('chat').scrollTop = $('chat').scrollHeight;
 
-    $('hide').textContent = locked ? '恢复' : '隐藏金额';
+    const hideBtn = $('hide');
+    hideBtn.classList.toggle('active', locked);
+    hideBtn.setAttribute('aria-label', locked ? '恢复显示金额' : '隐藏金额');
+    hideBtn.innerHTML = locked
+      ? '<svg viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c6.5 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3.5 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M2 2l20 20"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
   }
 
   function close() {
@@ -366,8 +623,44 @@
     if (!$('modal').open) $('modal').showModal();
     $('modal').scrollTop = 0;
   }
+  const snoozeKey = 'salary_offset_snooze';
+  const snoozedOffsets = new Set();
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(snoozeKey));
+    if (Array.isArray(saved)) saved.forEach((key) => snoozedOffsets.add(key));
+  } catch {}
+  const offsetKey = (hint) => hint.id + '|' + hint.other;
+  function offsetComparison(out, inc) {
+    function offsetItem(entry, outgoing) {
+      const tag = outgoing ? '支出' : entry.kind === 'refund' ? '退款' : '转回';
+      const stamp = [entry.date, entry.exactTime || entry.time].filter(Boolean).join(' ');
+      const details = [...new Set([label(entry), entry.channel || srcName[entry.origin], entry.tail || entry.card].filter(Boolean))];
+      return `<div class="offsetItem"><span class="offsetTag">${tag}</span>
+        <b class="${outgoing ? '' : 'in'}">${outgoing ? '−' : '+'}¥${(entry.amount / 100).toFixed(2)}</b>
+        <div>${esc(details.join(' · '))}<small>${esc(stamp)}</small></div></div>`;
+    }
+    return `<div class="offsetCompare">${offsetItem(out, true)}${offsetItem(inc, false)}</div>`;
+  }
+  function promptOffset() {
+    if (!d || locked || tab !== 1 || mode || $('modal').open) return;
+    const pending = d.hints.filter((hint) => hint.type === 'offset' && !snoozedOffsets.has(offsetKey(hint)));
+    if (!pending.length) return;
+    const hint = pending[0], key = offsetKey(hint);
+    const titleText = (hint.partial ? '发现近额支出与退回' : '发现同额支出与转回') +
+      (pending.length > 1 ? ` (1 / ${pending.length})` : '');
+    const actionsHtml = hint.partial
+      ? btn('confirmOffsetRefund', '确认冲减退款（净支 ' + yen(hint.diff) + '）', key, 'primary') +
+        btn('confirmOffset', '直接全额销账（记 ¥0）', key) +
+        btn('dismissOffset', '不是同一笔，分开保留', key) + btn('snoozeOffset', '稍后决定', key)
+      : btn('confirmOffset', '确认同一笔，直接销账', key, 'primary') +
+        btn('dismissOffset', '不是同一笔，分开保留', key) + btn('snoozeOffset', '稍后决定', key);
+    modal(titleText,
+      offsetComparison(byId(hint.other), byId(hint.id)) + '<small>' + esc(hint.reason) + '</small>' +
+      '<div class="offsetActions">' + actionsHtml + '</div>', null);
+  }
   async function load(body) {
     if (busy) return;
+    const modalWasOpen = $('modal').open;
     busy = true;
     $('submit').disabled = true;
     try {
@@ -391,9 +684,12 @@
       }
       d = result;
       r = C.report(d);
-      close();
+      if (body || modalWasOpen) close();
       render();
-      if (body?.action === 'add' && body.rows.some((x) => x.origin || x.ref))
+      if (body?.action === 'offset' && body?.mode === 'refund') msg('已冲减原支出，净支出仅保留差额部分');
+      else if (body?.action === 'offset') msg('已销账，两笔记录不再计入收支并已移出待核对');
+      else if (body?.action === 'dismissOffset') msg('已分开保留，两笔记录仍按原分类统计');
+      else if (body?.action === 'add' && body.rows.some((x) => x.origin || x.ref))
         msg(
           '写入 ' +
             d.log[0].count +
@@ -402,6 +698,7 @@
             ' 笔。历史记录按交易日期排列，可搜索查看。',
         );
       else msg(body ? '已保存 · ' + (d.canUndo ? '可在账本撤销上一步' : '设置已更新') : '');
+      if (!new URLSearchParams(location.search).has('day')) promptOffset();
     } catch (e) {
       if ($('modal').open) $('error').textContent = e.message;
       else msg(e.message);
@@ -425,6 +722,7 @@
     msg('');
     render();
     scrollTo(0, 0);
+    promptOffset();
   }
   function add(type = 'expense', original, date = d.today) {
     const move = type === 'move',
@@ -472,13 +770,16 @@
       chatgpt: '小芽',
       glm: '小智',
     })[d.skin] || '小鲸';
-  const checkTotal = () =>
-    new Set([
+  function checkTotal() {
+    const ids = new Set([
       ...r.pending.map((x) => x.id),
       ...d.hints.map((x) => x.id),
       ...d.issues.map((x) => x.id),
       ...d.duplicates.map((x) => x[1]),
-    ]).size;
+    ]);
+    for (const entry of d.entries) if (entry.offset) ids.delete(entry.id);
+    return ids.size;
+  }
   const describe = (x) =>
     [x.date, x.time, x.channel || srcName[x.origin], x.label, x.product, x.card && '卡尾号 ' + x.card]
       .filter(Boolean)
@@ -671,9 +972,10 @@
     const list=[];
     for(const x of d.entries) {
       const item=rows.get(x.id);
-      if(!item) continue;
+      if(!item || x.offset) continue;
       const hint=item.hints.find(h=>h.type==='learn');
-      const group=item.dupes.length?'重复':item.issues.length?'异常':item.hints.some(h=>h.type==='refund')?'退款':
+      const group=item.dupes.length?'重复':item.issues.length?'异常':item.hints.some(h=>h.type==='offset')?'销账':
+        item.hints.some(h=>h.type==='refund')?'退款':
         item.hints.some(h=>h.type==='transfer')?'划转':M.outgoing(x)?'分类':'入账';
       if(!q || [label(x),describe(x),x.merchant,x.note,yen(x.amount),group,hint&&M.display(hint.code)].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
         list.push({...item,x,group,hint});
@@ -694,7 +996,8 @@
     for(const i of all)counts[i.group]=(counts[i.group]||0)+1;
     if(!counts[reviewFilter])reviewFilter='';
     const list=all.filter(i=>!reviewFilter||i.group===reviewFilter);
-    const tabs=['',...Object.keys(counts)].map(k=>btn('reviewFilter',(k||'全部')+' '+(counts[k]||all.length),k,k===reviewFilter?'selected':'')).join('');
+    const groups=['重复','异常','销账','退款','划转','分类','入账'].filter(group=>counts[group]);
+    const tabs=['',...groups].map(k=>btn('reviewFilter',(k||'全部')+' '+(counts[k]||all.length),k,k===reviewFilter?'selected':'')).join('');
     const freq=new Map();
     for(const x of d.entries.slice(0,300))
       if(x.confirmed && M.isPurchaseCode(x.override)&&x.override!=='unknown')freq.set(x.override,(freq.get(x.override)||0)+1);
@@ -708,6 +1011,16 @@
       content+=issues.map(h=>'<small class="danger">'+esc(h.text)+(h.gap?' · 相差 '+yen(h.gap):'')+'</small>'+
         (h.before?btn('edit','查看前一笔',h.before):'')+btn('edit','核对这笔',x.id)).join('');
       for(const h of hints) {
+        if(h.type==='offset') {
+          const out=byId(h.other), key=offsetKey(h);
+          content+='<small>'+esc(h.reason)+'</small><small>支出 · '+esc(label(out)+' · '+describe(out)+' · −'+yen(out.amount))+'</small>'+
+            '<div class="review-actions">'+
+            (h.partial
+              ? btn('confirmOffsetRefund','冲减退款（净支 '+yen(h.diff)+'）',key,'primary')+btn('confirmOffset','全额销账',key)
+              : btn('confirmOffset','确认销账',key,'primary'))+
+            btn('dismissOffset','分开保留',key)+'</div>';
+          continue;
+        }
         content+='<small>'+esc(h.reason)+(h.other?' · '+esc(describe(byId(h.other))):'')+'</small>';
         if(h.type==='refund')content+=btn('associate','选择原消费',x.id);
         if(h.type==='transfer')content+=btn('pair','确认为本人划转',x.id);
@@ -859,7 +1172,9 @@
     merge: '合并补全',
     unlink: '分开流水',
     pair: '确认本人转账',
-    unpair: '解除划转',
+    offset: '确认销账',
+    dismissOffset: '分开保留',
+    unpair: '解除划转或销账',
     associate: '退款关联',
     detach: '解除退款',
     add: '新增收支',
@@ -916,6 +1231,12 @@
       );
     if (x.receipt)
       return modal('收入簿收款', '请从收入簿撤销或调整，避免重复入账。' + link('/payroll', '进入收入簿'));
+    if (x.offset && x.pair) {
+      const other = byId(x.pair);
+      return modal(x.autoOffset ? '自动销账' : '已销账',
+        (other ? (M.outgoing(x) ? offsetComparison(x, other) : offsetComparison(other, x)) : '') +
+        '<p class="tip">已与另一笔同额记录抵消销账，不计入支出与收入。</p>' + btn('unpair', '解除销账', x.id), null);
+    }
     const options =
       x.kind === 'pending' || x.to || x.original || x.pair || x.kind === 'refund' ? [] : M.options(x);
     const available = Object.fromEntries(options.map((k) => [k, M.labels[k]]));
@@ -1610,10 +1931,12 @@
   function punchCard() {
     const p = d.payroll,
       day = p.days.find((x) => x.date === d.today),
-      x = d.punch;
+      x = d.punch,
+      isSession = d.payMode === 'per_session';
     const status = [x.am ? '上午' : '', x.pm ? '下午' : ''].filter(Boolean).join('、');
-    const work =
-      p.plan.mode === 'monthly'
+    const work = isSession
+      ? (x.sessions.length ? '今日已计次 ' + x.sessions.length + ' 次' : '今日还没计次')
+      : p.plan.mode === 'monthly'
         ? day.leave || (day.work ? '排班工作日' : '休息日')
         : status
           ? status + '已打卡'
@@ -1624,13 +1947,15 @@
       '</h3><small>' +
       esc(d.today) +
       ' · ' +
-      { daily: '日薪制', monthly: '月薪按排班', piece: '按件 / 课时' }[p.plan.mode] +
-      (x.sessions.length ? ' · 工作量 ' + x.sessions.length + ' 笔' : '') +
+      (isSession ? '计次打卡' : { daily: '日薪制', monthly: '月薪按排班', piece: '按件 / 课时' }[p.plan.mode]) +
+      (!isSession && x.sessions.length ? ' · 工作量 ' + x.sessions.length + ' 笔' : '') +
       '</small></div>' +
-      btn(
-        'punch',
-        p.plan.mode === 'piece' ? '记工作量' : p.plan.mode === 'monthly' ? '查看排班' : '今日打卡',
-      ) +
+      (isSession
+        ? link('/home?section=attendance', '去计次打卡')
+        : btn(
+            'punch',
+            p.plan.mode === 'piece' ? '记工作量' : p.plan.mode === 'monthly' ? '查看排班' : '今日打卡',
+          )) +
       '</div></section>'
     );
   }
@@ -1861,6 +2186,19 @@
           id,
           other: d.hints.find((h) => h.id === id && h.type === 'transfer').other,
         });
+      case 'confirmOffset':
+      case 'confirmOffsetRefund':
+      case 'dismissOffset': {
+        const hint = d.hints.find((item) => item.type === 'offset' && offsetKey(item) === id);
+        if (!hint) return msg('销账候选已变更，请刷新后核对');
+        if (a === 'confirmOffsetRefund') return load({ action: 'offset', mode: 'refund', id: hint.id, other: hint.other });
+        return load({ action: a === 'confirmOffset' ? 'offset' : 'dismissOffset', id: hint.id, other: hint.other });
+      }
+      case 'snoozeOffset':
+        snoozedOffsets.add(id);
+        try { sessionStorage.setItem(snoozeKey, JSON.stringify([...snoozedOffsets])); } catch {}
+        close();
+        return msg('已暂缓，可在「待核对」中继续处理');
       case 'unpair':
         return confirmAction('恢复两笔原始分类？', { action: a, id });
       case 'associate':
@@ -1931,18 +2269,18 @@
     }
   }
   async function iosPanel(action){
-    if(ws.guest||ws.canReturn)return modal('iPhone 自动记账','请先切换到自己的正式账号。');
+    if(ws.guest||ws.canReturn)return modal('iPhone 快捷指令 · 联通测试','请先切换到自己的正式账号。');
     const res=await ws.request('/api/ios/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action})});
     const state=await res.json();
     if(!res.ok)throw Error(state.error||'暂时无法连接');
-    const received=state.seen?'已收到测试信号 · '+new Date(state.seen).toLocaleTimeString('zh-CN',{hour12:false}):'';
-    const status=received||(state.expires?'等待手机发送信号':'从这台 iPhone 开始');
-    modal('iPhone 自动记账','<h3>'+esc(status)+'</h3><p>连接测试只发送一次固定信号，不读取银行通知正文，不写入账本。</p>'+
-      (state.path?'<p>添加时粘贴完整测试地址，选择银行，展开箭头开启自动化。30 分钟内点播放或等待一条通知，再回来检查。</p>'+
-      btn('iosCopy','复制测试设备码并安装','','primary')+
-      '<div id="iosFallback" hidden><p>请长按复制下方完整地址，再点安装。</p><input id="iosCode" readonly aria-label="测试地址">'+link('/ledger-ping.shortcut','安装快捷指令')+'</div>':'')+
+    const received=state.seen?'已收到手机测试信号 · '+new Date(state.seen).toLocaleTimeString('zh-CN',{hour12:false}):'';
+    const status=received||(state.expires?'等待手机发送测试信号（不会写入账本）':'通道联通测试（暂不入账）');
+    modal('iPhone 快捷指令 · 联通测试','<h3>'+esc(status)+'</h3><p><strong>注意：</strong>当前快捷指令仅为「通道联通测试版」，只发送一次固定信号验证网络连通，<strong>不会读取支付金额，也不会写入账本</strong>（正式入账需等域名切换 HTTPS）。</p><p>如果你使用<strong>招商银行一卡通</strong>，现在就可以通过专属邮箱自动记账：'+link('/account#mail','去复制专属收信邮箱')+'</p>'+
+      (state.path?'<p>如需测试网络连通：点下方按钮复制测试地址并安装，30 分钟内运行一次，再回来点「检查接收结果」。</p>'+
+      btn('iosCopy','复制测试地址并安装','','primary')+
+      '<div id="iosFallback" hidden><p>请长按复制下方完整地址，再点安装。</p><input id="iosCode" readonly aria-label="测试地址">'+link('/ledger-ping.shortcut','安装测试快捷指令')+'</div>':'')+
       (state.expires?'<p>'+btn('iosStatus','检查接收结果')+' '+btn('iosCancel','清除测试')+'</p>':'')+
-      (!state.path?btn('iosIssue',state.expires?'重新生成测试码':'生成测试设备码','','primary'):''));
+      (!state.path?btn('iosIssue',state.expires?'重新生成测试地址':'生成联通测试地址','','primary'):''));
     if(state.path)$('iosCode').value=location.origin+state.path;
   }
   async function copyAndOpen(input,target,fallback){
@@ -2226,6 +2564,14 @@
           },
           '计算',
         );
+      case 'catall':
+        catAll = !catAll;
+        return render();
+      case 'catpick':
+        criteria.category = criteria.category === id ? undefined : id;
+        if (!criteria.category) delete criteria.category;
+        limit = 40;
+        return render();
       default:
         return extraAction(a, id, x);
     }
@@ -2259,6 +2605,11 @@
     }
   });
   $('cancel').onclick = close;
+  $('modal').addEventListener('click', (e) => {
+    if (e.target !== $('modal')) return;
+    const rect = $('modal').getBoundingClientRect();
+    if (e.clientY < rect.top || e.clientY > rect.bottom || e.clientX < rect.left || e.clientX > rect.right) close();
+  });
   $('hide').onclick = () => {
     locked = !locked;
     close();

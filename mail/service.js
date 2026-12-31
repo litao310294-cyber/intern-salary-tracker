@@ -257,7 +257,8 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
       }
     }
     if (action === 'test') {
-      busy = true;
+      if (action === 'restore' && !envManaged && !fs.existsSync(file)) return status();
+    busy = true;
       try {
         await schedule(() => probe(credentials(body.email, body.code), signal), signal);
         return signal.aborted ? { error: messages.CLOSED } : { tested: true };
@@ -313,6 +314,7 @@ function createMailService({ dir, write, sync = readInbox, probe = checkInbox, i
       }
       return save(changed);
     }
+    if (action === 'restore' && !envManaged && !fs.existsSync(file)) return status();
     busy = true;
     clearTimeout(timer);
     next = null;

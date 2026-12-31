@@ -88,10 +88,16 @@ function verifyInboundSignature(secret, ts, bodyBuf, sigHex, maxSkewMs = 300_000
   return expected.length === got.length && crypto.timingSafeEqual(expected, got);
 }
 
-function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false, agent: agentOpts, inboundMail: inboundOpts, shortcutPilot = process.env }) {
+function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, trustProxy = false, agent: agentOpts, inboundMail: inboundOpts, iosRelay: iosRelayOpts, shortcutPilot = process.env }) {
   // Only distribute a reviewed public connectivity test. Never embed account tokens.
   const pilotId = shortcutPilot.IOS_PROBE_SHORTCUT_ID || '';
   const pilotEnd = Date.parse(shortcutPilot.IOS_PROBE_EXPIRES || '');
+  const iosRelayOrigin = String(iosRelayOpts?.origin ?? process.env.IOS_RELAY_ORIGIN ?? '').trim().replace(/\/+$/, '');
+  const iosRelaySecret = String(iosRelayOpts?.secret ?? process.env.IOS_RELAY_SECRET ?? '');
+  const iosRelayEnabled = Boolean(
+    /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(iosRelayOrigin) &&
+    iosRelaySecret.length >= 16
+  );
   const inboundDomain = String(inboundOpts?.domain ?? process.env.INBOUND_MAIL_DOMAIN ?? '').trim().toLowerCase();
   const inboundSecret = String(inboundOpts?.secret ?? process.env.INBOUND_MAIL_SECRET ?? '');
   const inboundMaxSkewMs = Number(inboundOpts?.maxSkewMs ?? 300_000);
@@ -251,14 +257,24 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     const here = hasOrigin ? origin : 'http://' + host;
     const local = ['127.0.0.1:', 'localhost:'].some(prefix => host === prefix + req.socket.localPort);
     const hostOk = hasOrigin ? host === expectedHost : local;
-    const iosReady = origin === 'https://ledger.crestkit.cn' && hostOk && (req.socket.encrypted ||
+    const iosReady = ['https://pay.crestkit.cn', 'https://ledger.crestkit.cn'].includes(origin) && hostOk && (req.socket.encrypted ||
       (trustProxy && ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
        req.headers['x-forwarded-proto']==='https'));
     if (req.url==='/api/ios/notice' && req.method==='POST') {
-      if (!iosReady || req.headers.cookie || req.headers.origin) return json(res,403,{ok:false});
+      if (req.headers.cookie || req.headers.origin) return json(res,403,{ok:false});
       if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']||'')) return json(res,415,{ok:false});
-      const status=accounts.ios.accept(await memoryBody(req,1024),workspace);
-      return json(res,status,{ok:status===200});
+      const buf = await rawBody(req, 2048);
+      if (!buf) return json(res, 413, { ok: false });
+      const ts = String(req.headers['x-relay-timestamp'] || '');
+      const sig = String(req.headers['x-relay-signature'] || '');
+      const relayAuthed = iosRelayEnabled && verifyInboundSignature(iosRelaySecret, ts, buf, sig, inboundMaxSkewMs);
+      const directHttpAllowed = allowInsecureHttp && hostOk;
+      if (!iosReady && !relayAuthed && !directHttpAllowed) return json(res, 403, { ok: false });
+      let payload;
+      try { payload = JSON.parse(buf.toString('utf8')); } catch { return json(res, 400, { ok: false }); }
+      const status = accounts.ios.accept(payload, workspace);
+      console.info('ios_notice', 'status=' + status, 'via=' + (relayAuthed ? 'relay' : iosReady ? 'https' : 'direct-http'), 'len=' + (typeof payload?.notice === 'string' ? payload.notice.length : 0));
+      return json(res, status, { ok: status === 200 });
     }
     if (req.method === 'GET' && req.url === '/api/health' && (local || (hasOrigin && host === expectedHost))) {
       return json(res, 200, { status: 'ok', app: 'salary-tracker', multiuser: true });
@@ -272,6 +288,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       const item=pings.get(hash(req.url.slice(-48)));
       if(!item)return json(res,410,{ok:false});
       if(!item.seen){item.seen=Date.now();item.expires=Date.now()+3600000;}
+      console.info('ios_ping_ok', 'owner=' + item.owner.slice(0, 8));
       return json(res,200,{ok:true});
     }
     const reqOrigin = req.headers.origin;
@@ -285,9 +302,10 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     // (enforced against the live session right below); foreign origins remain blocked.
     const safariNullOriginSafe = reqOrigin === 'null' && hostOk && sfs !== 'cross-site' &&
       req.method !== 'GET' && hasWorkspaceHeader && !req.url.startsWith('/api/account/');
+    const safeReadMethod = req.method === 'GET' || req.method === 'HEAD';
     if (!hostOk ||
         (reqOrigin !== undefined && reqOrigin !== here && !safariNullOriginSafe) ||
-        (req.method !== 'GET' && reqOrigin !== here && !missingOriginSafe && !safariNullOriginSafe) ||
+        (!safeReadMethod && reqOrigin !== here && !missingOriginSafe && !safariNullOriginSafe) ||
         (sfs === 'cross-site' && req.url.startsWith('/api/'))) {
       console.warn('origin_block', req.method, req.url.split('?')[0],
         'hostOk=' + hostOk, 'origin=' + (reqOrigin === undefined ? 'none' : reqOrigin === here ? 'match' : 'mismatch:' + reqOrigin.slice(0, 40)),
@@ -299,7 +317,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     }
     const url = new URL(req.url, here);
     const name = url.pathname;
-    if (req.method !== 'GET' && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
+    if (!safeReadMethod && !/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) {
       return json(res, 415, { error: '需要 JSON 请求' });
     }
     if (req.method === 'GET' && ['/admin','/admin/'].includes(name)) {
@@ -313,12 +331,39 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       res.writeHead(303, { Location: '/guide#banks' });
       return res.end();
     }
-    if (req.method === 'GET' && ['/bankpick.shortcut','/ledger-ios.shortcut','/ledger-ping.shortcut'].includes(name)) {
+    if (safeReadMethod && ['/bankpick.shortcut','/ledger-ios.shortcut','/ledger-ping.shortcut','/ledger-android.apk'].includes(name)) {
       const file = path.join(PUBLIC, name.slice(1));
-      if (!fs.existsSync(file)) return json(res, 404, { error: '测试文件尚未发布' });
+      if (!fs.existsSync(file)) return json(res, 404, { error: '安装包尚未发布' });
       const payload = fs.readFileSync(file);
-      res.writeHead(200, { 'Content-Type': 'application/octet-stream',
-        'Content-Disposition': 'attachment; filename="' + name.slice(1) + '"', 'Content-Length': payload.length });
+      const isApk = name.endsWith('.apk');
+      const baseHeaders = {
+        'Content-Type': isApk ? 'application/vnd.android.package-archive' : 'application/octet-stream',
+        'Content-Disposition': 'attachment; filename="' + (isApk ? 'xindong-ledger.apk' : name.slice(1)) + '"',
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store'
+      };
+      if (req.method === 'HEAD') {
+        res.writeHead(200, { ...baseHeaders, 'Content-Length': payload.length });
+        return res.end();
+      }
+      const rangeHeader = req.headers.range;
+      const rm = typeof rangeHeader === 'string' && /^bytes=(\d+)-(\d*)$/.exec(rangeHeader.trim());
+      if (rm) {
+        const start = Number(rm[1]);
+        const end = rm[2] ? Math.min(Number(rm[2]), payload.length - 1) : payload.length - 1;
+        if (start >= payload.length || start > end) {
+          res.writeHead(416, { 'Content-Range': `bytes */${payload.length}` });
+          return res.end();
+        }
+        const chunk = payload.subarray(start, end + 1);
+        res.writeHead(206, {
+          ...baseHeaders,
+          'Content-Range': `bytes ${start}-${end}/${payload.length}`,
+          'Content-Length': chunk.length
+        });
+        return res.end(chunk);
+      }
+      res.writeHead(200, { ...baseHeaders, 'Content-Length': payload.length });
       return res.end(payload);
     }
     if (req.method === 'GET' && ['/guide', '/guide/'].includes(name)) {
@@ -363,10 +408,12 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
     }
     if (name.startsWith('/api/account/')) return accounts.route(req, res, url);
     if (!user) return json(res, 401, { error: '请先登录' });
+    const iosDeviceReady = iosReady || iosRelayEnabled;
+    const iosBaseOrigin = iosReady ? origin : iosRelayEnabled ? iosRelayOrigin : '';
     if (name==='/api/ios/device' && req.method==='POST') {
-      if (!iosReady || user.guest || user.canReturn) return json(res,403,{error:'仅在正式 HTTPS 账号开放'});
+      if (!iosDeviceReady || user.guest || user.canReturn) return json(res,403,{error:'仅在正式 HTTPS 账号开放'});
       const body=await memoryBody(req);
-      if(body?.action==='issue') return json(res,200,accounts.ios.issue(user.id));
+      if(body?.action==='issue') return json(res,200,{...accounts.ios.issue(user.id), pushOrigin: iosBaseOrigin});
       if(body?.action==='revoke'){accounts.ios.revoke(user.id);return json(res,200,{ok:true});}
       return json(res,400,{error:'操作无效'});
     }
@@ -400,9 +447,9 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
           [key,{am:!!x.am,pm:!!x.pm,version:x.updatedAt||''}]));
         const day=input.records[today]||{};
         const punch={am:!!day.am,pm:!!day.pm,version:day.updatedAt||'',sessions:day.sessions||[]};
-        const {payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin}=input.settings;
+        const {payMode,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin}=input.settings;
         const batchPreview=user.guest?[]:store.classifier.list(data);
-        return json(res,200,{...data,batchPreview,today,punch,attendance,payroll,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin});
+        return json(res,200,{...data,batchPreview,today,punch,attendance,payroll,payMode,payday,fullDayWage,workStartTime,workEndTime,monthlyBudget,categoryBudgets,skin});
       }catch(e){if(e instanceof InputError)return json(res,400,{error:e.message});throw e}
     }
     if (name === '/api/agent/classify' && req.method === 'POST') {
@@ -477,7 +524,7 @@ function createTrial({ dir, keyFile, origin = '', allowInsecureHttp = false, tru
       const inboundAddress = inboundAddressFor(user);
       const iosProbe = !user.guest && /^[a-f0-9]{32}$/i.test(pilotId) && Date.now() < pilotEnd
         ? { url: 'https://www.icloud.com/shortcuts/' + pilotId, expires: pilotEnd } : undefined;
-      const iosDevice=iosReady && !user.guest && !user.canReturn ? accounts.ios.status(user.id) : undefined;
+      const iosDevice=iosDeviceReady && !user.guest && !user.canReturn ? {...accounts.ios.status(user.id), pushOrigin: iosBaseOrigin} : undefined;
       return json(res, 200, { ...data, inboundEnabled: Boolean(inboundAddress), inboundAddress, iosProbe, iosDevice });
     }
     if (!allowed.has(req.method + ' ' + name) && !name.startsWith('/api/mail/')) {
